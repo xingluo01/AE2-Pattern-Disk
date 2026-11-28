@@ -410,11 +410,6 @@ public abstract class EncodingTermStateMenu extends EncodingTierMenuState {
         writeDiskSlot(inv, ref.slot(), updated);
     }
 
-    /** 样板存进磁盘后，把回退产生的空白样板还回去（兜底链见 {@link PatternDock}）。 */
-    void returnBlankPatternToStorage() {
-        dock.returnBlank();
-    }
-
     // ---- NEO ECO AE Extension upload ----------------------------------------
 
     /**
@@ -451,23 +446,26 @@ public abstract class EncodingTermStateMenu extends EncodingTierMenuState {
 
     /**
      * Clears the encoded pattern slot and returns a blank pattern to storage / the player's inventory.
+     *
+     * <p>槽本来就是空的就什么也不退：清空没发生，退一张就是凭空多造。</p>
      */
     public void clearEncodedPatternAndReturnBlank() {
-        dock.setEncoded(ItemStack.EMPTY);
-        returnBlankPatternToStorage();
+        if (dock.clearEncoded()) {
+            dock.returnBlank();
+        }
     }
 
     /**
-     * 上传成功后清空编码槽。
+     * 上传成功后清空编码槽，并退还 {@code replacement}（空表示不用退——物品只是被搬了位置）。
      *
-     * <p>与 {@link #clearEncodedPatternAndReturnBlank()} 的区别在“退多少”：上传方知道这次是被容器吃掉了
-     * （物品真的没了，得补），还是只被搬进了槽位（物品还在网络里，补一张就是凭空多造），所以由它决定。
+     * <p><b>只有真的清空才退还</b>：槽没清掉还退，等于每次点击都凭空造一张空白样板（写盘与上传两条路都能被这样刷）。
      *
      * @param replacement 退还的内容；空表示不用退
      */
     public void clearEncodedPatternAfterUpload(ItemStack replacement) {
-        dock.setEncoded(ItemStack.EMPTY);
-        dock.returnToStorage(replacement);
+        if (dock.clearEncoded()) {
+            dock.returnToStorage(replacement);
+        }
     }
 
     // ---- 磁盘列表同步（服务端扫描 <-> 客户端渲染） ----

@@ -66,11 +66,24 @@ final class PatternDiskTransfer {
 
             // 接收判据（容量/锁定类型/主产物互斥）统一由 PatternDiskItem.canInsert/tryInsert 负责
             var updated = stack.copy();
+            int before = disk.used(updated);
             if (disk.tryInsert(updated, encoded, level)) {
+                if (disk.used(updated) != before + 1) {
+                    // 写了却没多一条：这张盘没真的收下（组件被上游拒了）。不推进、不退样板。
+                    LOGGER.warn("[encoding] 样板磁盘 {} 报写入成功但内容没有增加，已跳过",
+                            stack.getHoverName().getString());
+                    stale = true;
+                    continue;
+                }
                 menu.writeDiskSlot(inv, ref.slot(), updated);
-                // 样板已存入磁盘：编码槽清空，原编码样板回退为空白样板，按 空白样板槽→ME网络→玩家背包→编码槽 落位
-                menu.dock().setEncoded(ItemStack.EMPTY);
-                menu.returnBlankPatternToStorage();
+                // 样板已存入磁盘：编码槽清空，原编码样板回退为空白样板，按 空白样板槽→ME网络→玩家背包→编码槽 落位。
+                // 退多少按「真的从槽里拿走的那一份」算——清空没生效时一分不退，否则每次点击都多造一张。
+                var removed = menu.dock().takeEncoded();
+                if (!removed.isEmpty()) {
+                    menu.dock().returnBlanks(removed.getCount());
+                } else {
+                    LOGGER.warn("[encoding] 样板已写进磁盘，但编码槽没被清空：本次不退空白样板");
+                }
                 return true;
             }
             if (refusedName == null) {
@@ -148,9 +161,17 @@ final class PatternDiskTransfer {
         if (!hasRoomFor(request.target)) {
             return;
         }
+        int blanksBefore = menu.dock().blankCount();
         if (!menu.consumeBlankPattern()) {
+            LOGGER.info("[encoding] 取出样板 #{} 被拒：终端空白样板槽 {} 张、网络 {} 张，都拿不出这一张",
+                    request.index, blanksBefore, menu.networkBlankPatternCount);
             return;
         }
+        // 扣账点：槽里减少了多少就在日志里体现多少。若这一行显示「没有减少」而取出仍然成功，说明这一张是从
+        // 网络扣的；若槽里随后又回到 4 张，那是下一 tick 的 refill 从网络补回来的，不是凭空多出来的。
+        LOGGER.info("[encoding] 取出样板 #{}：空白样板槽 {} -> {}（网络余 {}），落点 {}",
+                request.index, blanksBefore, menu.dock().blankCount(),
+                menu.networkBlankPatternCount, request.target);
 
         var extracted = patterns.get(request.index).copy();
         var updated = stack.copy();

@@ -41,7 +41,7 @@ public final class CellBulkCutoffCompat {
         /** 标记，按配置槽顺序、按压缩链去重（界面用）。 */
         List<Marker> markers();
 
-        /** 同一份名单，但<b>不</b>按链去重：每个非空标记格一条，带着它所属的链。 */
+        /** 同一份名单，但<b>不</b>按链去重：每个非空标记格一条，带着它所属的链。{@code item} 是配置槽里那一枚。 */
         List<Marker> rawMarkers();
 
         /**
@@ -54,6 +54,29 @@ public final class CellBulkCutoffCompat {
 
         /** 现在能标多少条（含空位），随已装的扩容卡变。 */
         int capacity();
+
+        /**
+         * 这张元件里<b>实际存着</b>的键（数量 &gt; 0），按链展开后就是「谁占了这台」。
+         *
+         * <p>上游的元件配置是<b>占了就不能撤</b>的：ECO 在保存配置时会把仍被库存占用的标记塞回去
+         * （{@code ECOBulkStorageCell#protectOccupiedMarkers} → {@code canRemoveMarker}）。所以聚合与快捷标记
+         * 在<b>计划</b>阶段就要知道这条链在这台上放不放得下——先按「可撤」算，写回去会被上游改回来，账面说
+         * 清了 N 条而实际一条没动（实机 21.3.0 就是这样：标记被搬到前一台、后一台的重复标记留着）。
+         * 中立的判据只能是这张元件自己的库存：链里任何成员还存着东西，这条链就锁在这一台。</p>
+         */
+        default Set<AEKey> occupiedKeys() {
+            return Set.of();
+        }
+
+        /** 这条链能不能从这台撤掉：链上没有还存着东西的成员。 */
+        default boolean canRelease(Set<AEKey> chain) {
+            for (AEKey key : occupiedKeys()) {
+                if (chain.contains(key)) {
+                    return false;
+                }
+            }
+            return true;
+        }
 
         /**
          * 这份视图是否可信：上游查询失败时实现必须返回 false。
@@ -79,12 +102,22 @@ public final class CellBulkCutoffCompat {
     }
 
     /**
-     * 一个可切换的标记：配置槽、当前标记物、这条链是否真的可压缩，以及它所属的整条链。
+     * 一个可切换的标记：配置槽、槽里记着的标记物、这条链是否真的可压缩，它所属的整条链，以及这条链真正生效的
+     * 截断层（显示用）。
      *
      * <p>{@code chain} 用集合而不是列表：走链的起点随元件记着的截断点变，只有成员集合是稳定的身份，
      * 跨矩阵判断「这两枚标记是同一条链」靠它。</p>
+     *
+     * <p><b>{@code item} 是配置槽里那一枚，{@code cutoff} 才是显示用的生效截断层。</b>两者必须分开：写回配置
+     * 只能写 {@code item}——拿 {@code cutoff} 去写，等于替玩家把标记改成另一级（历史账本恢复时它们本来就
+     * 不一致，上游 {@code getCompressionCutoff} 的注释写明了这一点），而聚合/快捷标记都是整份重写。</p>
      */
-    public record Marker(int slot, ItemStack item, boolean compressible, Set<AEKey> chain) {
+    public record Marker(int slot, ItemStack item, boolean compressible, Set<AEKey> chain, ItemStack cutoff) {
+
+        /** 没有「生效截断层 != 配置项」这一区分的实现用：两者取同一枚。 */
+        public Marker(int slot, ItemStack item, boolean compressible, Set<AEKey> chain) {
+            this(slot, item, compressible, chain, item);
+        }
     }
 
     private static volatile Adapter adapter;

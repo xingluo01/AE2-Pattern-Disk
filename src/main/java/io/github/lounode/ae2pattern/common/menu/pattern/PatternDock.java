@@ -78,9 +78,45 @@ final class PatternDock {
         encoded.set(stack);
     }
 
+    /**
+     * 把编码槽清空，并返回<b>真的被取走</b>的那一份；槽本来就是空的、或清了之后槽里还有东西，返回空栈。
+     *
+     * <p>退空白样板必须按这个返回值记账：按「打算清掉什么」记账时，一旦清空没有生效（槽被禁用、被别处改回、
+     * 或调用方拿着旧快照），每次点击都会退出一张凭空多出来的空白样板——写盘与上传这两条路都能被这样刷。</p>
+     */
+    ItemStack takeEncoded() {
+        ItemStack current = encoded.getItem();
+        if (current.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        setEncoded(ItemStack.EMPTY);
+        return encoded.getItem().isEmpty() ? current.copy() : ItemStack.EMPTY;
+    }
+
+    /** 清空编码槽，返回「清空是否真的发生」；没发生就不该退任何东西，见 {@link #takeEncoded()}。 */
+    boolean clearEncoded() {
+        return !takeEncoded().isEmpty();
+    }
+
+    /** 退 {@code count} 张空白样板到同一条兜底链上；非正数什么也不做。 */
+    void returnBlanks(int count) {
+        returnToStorage(AEPatternRegistries.blankPattern(count));
+    }
+
     /** 这张是不是空白样板（编码消耗与退还链的判据只写在这里）。 */
     static boolean isBlank(ItemStack stack) {
         return !stack.isEmpty() && AEItems.BLANK_PATTERN.is(stack);
+    }
+
+    /**
+     * 这一格现在有几张空白样板。
+     *
+     * <p>只读口径，专供「扣账 / 退还到底发生了没有」这类取证：{@link #refill()} 每 tick 会把这一格从网络补满，
+     * 所以玩家看到的「没减少」既可能是没扣、也可能是扣了随即被网络补回来，只有把两个时刻的数分开记才分得清。</p>
+     */
+    int blankCount() {
+        ItemStack inSlot = blank.getItem();
+        return isBlank(inSlot) ? inSlot.getCount() : 0;
     }
 
     /** 编码槽里停着的是已编好的样板时，换成等量的空白样板（「清除」与「取走」用）。 */

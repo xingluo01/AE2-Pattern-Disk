@@ -2,7 +2,9 @@ package io.github.lounode.ae2pattern.common.menu.cell;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -15,7 +17,7 @@ import appeng.api.stacks.AEKey;
 import io.github.lounode.ae2pattern.config.AEPDCommonConfig;
 
 /**
- * 标记管理域 · 快捷标记：把 ME 网络里<b>不在域内</b>的物品补写进域内元件的空标记格。
+ * 标记管理域 · 快捷标记：把 ME 网络里<b>不在域内</b>的物品补写进域内元件的空标记格，并清掉已经没意义的标记。
  *
  * <p>「不在域内」的判据是 {@link CellMarkDomain#coveredKeys(List)}（所有站点已标记键的并集）；
  * 分配按 {@link CellMarkDomain#targetOrder(List)} 与 {@link CellMarkDomain#firstTarget(List, int[])}：
@@ -25,8 +27,17 @@ import io.github.lounode.ae2pattern.config.AEPDCommonConfig;
  * 过阈值的物品先判一遍链，非链成员一律只找普通分区元件，而 Bigger AE2 那张只有 1 格且常常没插，结果
  * ECO 矩阵始终 0 / 5。上游对非链成员允许作为普通标记，写进矩阵是安全的。</p>
  *
- * <p>默认口径：只写标记、不迁移库存；候选是数量严格大于阈值、且不是 2.1G / 9.2E 两档哨兵数量的物品键
- * （见 {@link CellMarkDomain#acceptsAmount}）；装不下的计入「未写入」，不按数量排序。</p>
+ * <p><b>一次点击做两件事</b>：先把「幽灵标记」清掉，再补新标记。</p>
+ *
+ * <ul>
+ *   <li><b>清理</b>：某个标记对应的键在网络里只剩 2.1G / 9.2E 这两档哨兵数量（无限 / 虚拟存储的报数），
+ *       说明它是早期版本写进去的幽灵条目——它占着一格，而那一格本可以给真实的大宗库存。撤不掉的除外：
+ *       ECO 那边仍被库存占用的链会被上游塞回来，撤只会得到一条假回执（{@link CellMarkDomain.Site#canRelease}）。</li>
+ *   <li><b>补写</b>：候选是数量严格大于阈值、且不是哨兵数量的物品键（{@link CellMarkDomain#acceptsAmount}）。</li>
+ * </ul>
+ *
+ * <p>底稿一律是 {@link CellMarkDomain.Site#writeBase()}（配置槽里那一枚、按格顺序、不去重）：整份重写用
+ * 显示用的截断层或按链去重后的名单都会改掉玩家原本的标记。装不下的计入「未写入」，不按数量排序。</p>
  */
 final class CellQuickMark {
 
@@ -49,57 +60,74 @@ final class CellQuickMark {
     }
 
     /**
-     * 按下按钮：分配 → 逐台写回 → 回执。
+     * 按下按钮：清理 → 分配 → 逐台写回 → 回执。
      *
      * <p><b>每次按下都留痕</b>：早退分支（没连上网、域里没有目标元件）与正常结束都走 {@link #report}，
-     * 聊天栏给六个计数、日志给逐环诊断。以前这几条分支完全静默，「按了没反应」和「矩阵还是 0/5」在现场
+     * 聊天栏给计数、日志给逐环诊断。以前这几条分支完全静默，「按了没反应」和「矩阵还是 0/5」在现场
      * 无从区分。</p>
      */
     void run() {
         var grid = menu.gridOrNull();
         if (grid == null) {
-            report(0, 0, 0, 0, 0, 0, "grid=null（终端此刻没连上网络）");
+            report(new Totals(0, 0, 0, 0, 0, 0, 0), "grid=null（终端此刻没连上网络）");
             return;
         }
         var sites = CellMarkDomain.collect(grid);
         // 诊断：把「扫描器看见了」与「进了标记管理域」分开数。两者不等就卡在准入闸或白名单上。
         ScanCount scan = countScanned(grid);
         if (sites.isEmpty()) {
-            report(0, 0, 0, 0, 0, 0,
+            report(new Totals(0, 0, 0, 0, 0, 0, 0),
                     "no-target: scanned=" + scan.cells() + " named=" + scan.named()
                             + "（元件被准入闸 / 白名单 / 可信度挡在域外）");
             return;
         }
+        var amounts = amountsByKey(grid);
         var covered = new HashSet<AEKey>(CellMarkDomain.coveredKeys(sites));
         var order = CellMarkDomain.targetOrder(sites);
         var room = new int[sites.size()];
-        var additions = new ArrayList<List<AEKey>>(sites.size());
+        var wanted = new ArrayList<List<AEKey>>(sites.size());
         var siteDesc = new StringBuilder();
         int bulkSites = 0;
         int totalRoom = 0;
+        int cleaned = 0;
+        int pinned = 0;
         for (int index = 0; index < sites.size(); index++) {
             var site = sites.get(index);
-            room[index] = Math.max(0, site.capacity() - site.markers().size());
+            var base = site.writeBase();
+            var kept = new ArrayList<AEKey>(base.size());
+            for (AEKey marker : base) {
+                if (CellMarkDomain.isSentinelAmount(amountOf(amounts, marker))) {
+                    if (site.canRelease(marker)) {
+                        cleaned++;
+                        continue;
+                    }
+                    // 上游会把它塞回来（这条链上还有库存），照实留在原地。
+                    pinned++;
+                }
+                kept.add(marker);
+            }
+            wanted.add(kept);
+            room[index] = Math.max(0, site.capacity() - kept.size());
             totalRoom += room[index];
             if (site.bulk()) {
                 bulkSites++;
             }
-            additions.add(new ArrayList<>());
             siteDesc.append(index).append(':')
                     .append(site.bulk() ? "bulk" : "plain").append('/')
-                    .append(site.capacity()).append('-').append(site.markers().size());
+                    .append(site.capacity()).append('-').append(kept.size());
             if (index + 1 < sites.size()) {
                 siteDesc.append(' ');
             }
         }
-        Tally tally = assign(grid, covered, order, room, additions);
-        WriteResult write = writeBack(sites, order, additions);
-        report(write.written(), tally.duplicate(), tally.noRoom() + write.lostItems(),
-                tally.nonItems(), sites.size(), tally.candidates(),
+        Tally tally = assign(amounts, covered, order, room, wanted);
+        WriteResult write = writeBack(sites, order, wanted);
+        report(new Totals(write.written(), write.removed(), tally.duplicate(),
+                        tally.noRoom() + write.lostItems(), tally.nonItems(), sites.size(), tally.candidates()),
                 "sites=" + sites.size() + " bulk=" + bulkSites + " room=" + totalRoom
                         + " [" + siteDesc + "] scanned=" + scan.cells() + " named=" + scan.named()
                         + " | below20k=" + tally.belowThreshold() + " sentinel=" + tally.sentinel()
                         + " candidates=" + tally.candidates() + " assigned=" + tally.assigned()
+                        + " cleaned=" + cleaned + " pinned=" + pinned
                         + " writeOk=" + write.ok() + " writeFailed=" + write.failedSites());
     }
 
@@ -124,14 +152,30 @@ final class CellQuickMark {
         return new ScanCount(cells, named);
     }
 
+    /** 网络里每个键的数量；候选筛选与「幽灵标记」清理共用这一份。 */
+    private static Map<AEKey, Long> amountsByKey(IGrid grid) {
+        var amounts = new LinkedHashMap<AEKey, Long>();
+        for (var entry : grid.getStorageService().getInventory().getAvailableStacks()) {
+            // 饱和相加：两个长整型的可用量叠在一起时不能因为溢出把这一格算成 0。
+            amounts.merge(entry.getKey(), entry.getLongValue(),
+                    (left, right) -> left >= Long.MAX_VALUE - right ? Long.MAX_VALUE : left + right);
+        }
+        return amounts;
+    }
+
+    private static long amountOf(Map<AEKey, Long> amounts, AEKey key) {
+        Long amount = amounts.get(key);
+        return amount == null ? 0L : amount;
+    }
+
     /** 一轮分配的计数。 */
     private record Tally(int duplicate, int noRoom, int nonItems, int candidates,
                          int belowThreshold, int sentinel, int assigned) {
     }
 
     /** 按目标顺序把候选排进各站点的空位；只算名单，不动元件。 */
-    private static Tally assign(IGrid grid, HashSet<AEKey> covered,
-            List<Integer> order, int[] room, List<List<AEKey>> additions) {
+    private static Tally assign(Map<AEKey, Long> amounts, HashSet<AEKey> covered,
+            List<Integer> order, int[] room, List<List<AEKey>> wanted) {
         int duplicate = 0;
         int noRoom = 0;
         int nonItems = 0;
@@ -139,8 +183,8 @@ final class CellQuickMark {
         int belowThreshold = 0;
         int sentinel = 0;
         int assigned = 0;
-        for (var entry : grid.getStorageService().getInventory().getAvailableStacks()) {
-            long amount = entry.getLongValue();
+        for (var entry : amounts.entrySet()) {
+            long amount = entry.getValue();
             if (!CellMarkDomain.acceptsAmount(amount, MIN_AMOUNT)) {
                 // 分两档记账：ECO 的 BigInteger 压缩库存在 KeyCounter 里会饱和到 9.2E，
                 // 日志里要能看出「候选全被它筛光」这种情形。
@@ -166,7 +210,7 @@ final class CellQuickMark {
                 noRoom++;
                 continue;
             }
-            additions.get(target).add(key);
+            wanted.get(target).add(key);
             room[target]--;
             assigned++;
             covered.add(key);
@@ -174,33 +218,34 @@ final class CellQuickMark {
         return new Tally(duplicate, noRoom, nonItems, candidates, belowThreshold, sentinel, assigned);
     }
 
-    /** 逐台写回：成功写进去的条数、成功台数、失败台数、失败带掉的条数。 */
-    private record WriteResult(int written, int ok, int failedSites, int lostItems) {
+    /** 逐台写回：写进去的条数、清掉的条数、成功台数、失败台数、失败带掉的条数。 */
+    private record WriteResult(int written, int removed, int ok, int failedSites, int lostItems) {
     }
 
     private WriteResult writeBack(List<CellMarkDomain.Site> sites, List<Integer> order,
-            List<List<AEKey>> additions) {
+            List<List<AEKey>> wanted) {
         var owners = new ArrayList<Object>();
         int written = 0;
+        int removed = 0;
         int ok = 0;
         int failedSites = 0;
         int lostItems = 0;
         for (int index : order) {
-            var added = additions.get(index);
-            if (added.isEmpty()) {
-                continue;
-            }
             var site = sites.get(index);
-            var wanted = new ArrayList<AEKey>(site.markers());
-            wanted.addAll(added);
-            if (wanted.size() > site.capacity() || !apply(site, wanted)) {
-                failedSites++;
-                lostItems += added.size();
-                LOGGER.info("[cell-mgmt] quick mark: 站点 {} 写回失败（名单 {} 格 / 容量 {}），已回填原件",
-                        index, wanted.size(), site.capacity());
+            var target = wanted.get(index);
+            var base = site.writeBase();
+            if (target.equals(base)) {
                 continue;
             }
-            written += added.size();
+            if (target.size() > site.capacity() || !apply(site, target)) {
+                failedSites++;
+                lostItems += Math.max(0, target.size() - base.size());
+                LOGGER.info("[cell-mgmt] quick mark: 站点 {} 写回失败（名单 {} 格 / 容量 {}），已回填原件",
+                        index, target.size(), site.capacity());
+                continue;
+            }
+            written += Math.max(0, target.size() - base.size());
+            removed += Math.max(0, base.size() - target.size());
             ok++;
             var owner = menu.ownerOf(site.hostKey());
             if (owner != null) {
@@ -210,7 +255,7 @@ final class CellQuickMark {
         if (!owners.isEmpty()) {
             menu.afterCellMoved(owners.toArray());
         }
-        return new WriteResult(written, ok, failedSites, lostItems);
+        return new WriteResult(written, removed, ok, failedSites, lostItems);
     }
 
     /** 按目标名单改写一台元件：取放与失败回填走两个管理域共用的那一条（见 {@link CellHostSwap}）。 */
@@ -219,16 +264,23 @@ final class CellQuickMark {
                 modified -> site.view().write(modified, markers));
     }
 
-    /** 统一出口：聊天栏给六个计数，日志给逐环诊断；受同一个配置开关约束。 */
-    private void report(int written, int duplicate, int noRoom, int skippedNonItems,
-            int targets, int candidates, String detail) {
-        LOGGER.info("[cell-mgmt] quick mark: {} | written={} duplicate={} noRoom={} nonItems={} targets={} candidates={}",
-                detail, written, duplicate, noRoom, skippedNonItems, targets, candidates);
+    /** 一次回执的全部计数。 */
+    private record Totals(int written, int cleaned, int duplicate, int noRoom, int nonItems,
+            int targets, int candidates) {
+    }
+
+    /** 统一出口：聊天栏给计数，日志给逐环诊断；受同一个配置开关约束。 */
+    private void report(Totals totals, String detail) {
+        LOGGER.info("[cell-mgmt] quick mark: {} | written={} cleaned={} duplicate={} noRoom={} "
+                        + "nonItems={} targets={} candidates={}",
+                detail, totals.written(), totals.cleaned(), totals.duplicate(), totals.noRoom(),
+                totals.nonItems(), totals.targets(), totals.candidates());
         String noticeKey = CellManagementTermMenu.NOTICE + "quick_mark";
         if (menu.getPlayer() instanceof ServerPlayer serverPlayer
                 && AEPDCommonConfig.isMessageShown(noticeKey)) {
             serverPlayer.sendSystemMessage(Component.translatable(noticeKey,
-                    written, duplicate, noRoom, skippedNonItems, targets, candidates));
+                    totals.written(), totals.cleaned(), totals.duplicate(), totals.noRoom(),
+                    totals.nonItems(), totals.targets(), totals.candidates()));
         }
     }
 }

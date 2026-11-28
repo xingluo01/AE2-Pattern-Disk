@@ -15,6 +15,8 @@ import net.minecraft.world.item.ItemStack;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
+import appeng.api.storage.MEStorage;
 import appeng.util.ConfigInventory;
 
 import cn.dancingsnow.neoecoae.api.storage.ECOStorageCells;
@@ -28,8 +30,10 @@ import io.github.lounode.ae2pattern.common.menu.cell.CellBulkCutoffCompat;
  * NEO ECO 大宗元件的压缩截断桥，编译期用上游公开契约。
  *
  * <p>地板 21.2.12：那两个查询（{@code getCompressionChain} / {@code getCompressionCutoff}，上游 PR #141）
- * 只在这个版本起才随发布件提供，本模组的 {@code mods.toml} 因此把 {@code neoecoae} 限制在 {@code [21.2.12,)}。
- * 更早的 ECO 上没有可退化的路径——压缩链只能靠反复调截断点试探，那条反射层已随之删除。</p>
+ * 只在这个版本起才随发布件提供。本模组的 {@code mods.toml} 现在写的是 {@code [21.3.0,)}，比这条更严，
+ * 原因不在这里——见 {@code BatchAssemblerParallelIntake}（FastPath 的 {@code Preparation} 构造器描述符里
+ * 嵌了一个 21.3.0 搬过包的非 api 类型）。更早的 ECO 上没有可退化的路径：压缩链只能靠反复调截断点试探，
+ * 那条反射层已随之删除。</p>
  *
  * <p>载体不写死：判定只看 {@link IECOBulkMarkableCellItem}（物品面）与 {@link IECOBulkDisplayCell}（实例面），
  * 所以 ECO 的大宗盘（含 MEGA 联动那批）与 21.2.12 新出的数字奇点物品存储矩阵走同一条路；后者由 ECO 带
@@ -83,6 +87,9 @@ public final class EcoBulkCells implements CellBulkCutoffCompat.Adapter {
         private final ConfigInventory config;
         @Nullable
         private IECOBulkDisplayCell probe;
+        /** 同一个库存对象的存储面（读「这台还占着什么」用）；与 {@link #probe} 同源。 */
+        @Nullable
+        private MEStorage storage;
         @Nullable
         private List<CellBulkCutoffCompat.Marker> cached;
         /** 有任何一次上游读失败就置位：名单与库存都不再可信。 */
@@ -127,6 +134,7 @@ public final class EcoBulkCells implements CellBulkCutoffCompat.Adapter {
             try {
                 Object inventory = ECOStorageCells.getCellInventory(stack.copy(), null);
                 probe = inventory instanceof IECOBulkDisplayCell cell ? cell : null;
+                storage = inventory instanceof MEStorage meStorage ? meStorage : null;
                 if (probe == null) {
                     // 拿到的不是大宗显示面：说不出这张盘有没有标记，按不可信处理。
                     degraded = true;
@@ -141,6 +149,35 @@ public final class EcoBulkCells implements CellBulkCutoffCompat.Adapter {
                 return null;
             }
             return probe;
+        }
+
+        /**
+         * 这台元件里还存着什么：ECO 在保存配置时会把仍被占用的标记塞回去，所以「链上还有货」= 这条标记撤不掉。
+         *
+         * <p>读的是副本上同一个库存对象的存储面；读不出来就当作空（不阻止写），写回后的回读会把真实结果筛出来。</p>
+         */
+        @Override
+        public Set<AEKey> occupiedKeys() {
+            probe();
+            var meStorage = storage;
+            if (meStorage == null) {
+                return Set.of();
+            }
+            try {
+                var contents = new KeyCounter();
+                meStorage.getAvailableStacks(contents);
+                var keys = new java.util.HashSet<AEKey>();
+                for (var entry : contents) {
+                    if (entry.getLongValue() > 0) {
+                        keys.add(entry.getKey());
+                    }
+                }
+                return Set.copyOf(keys);
+            } catch (RuntimeException | LinkageError broken) {
+                report("the ECO cell contents read", broken);
+                degraded = true;
+                return Set.of();
+            }
         }
 
         /** @return 名单；上游查询失败时 null（调用方据此决定不缓存）。 */
@@ -160,11 +197,13 @@ public final class EcoBulkCells implements CellBulkCutoffCompat.Adapter {
                     if (chain == null || chain.isEmpty()) {
                         chain = List.of(marker);
                     }
-                    // 显示的是这条链真正生效的截断层：内部记录优先，否则才是配置里的标记物。
+                    // 显示的截断层与配置项分开存：写回只能写配置项，显示才用截断层（见 Marker 的注释）。
                     var cutoff = probe.getCompressionCutoff(marker);
                     result.add(new CellBulkCutoffCompat.Marker(slot,
-                            cutoff == null ? marker.toStack() : cutoff.toStack(),
-                            chain.size() > 1, Set.copyOf(chain)));
+                            marker.toStack(),
+                            chain.size() > 1,
+                            Set.copyOf(chain),
+                            cutoff == null ? marker.toStack() : cutoff.toStack()));
                 }
             } catch (RuntimeException | LinkageError broken) {
                 // 含第三方实现返回重复链成员时 Set.copyOf 的 IllegalArgumentException。
@@ -242,6 +281,7 @@ public final class EcoBulkCells implements CellBulkCutoffCompat.Adapter {
         /** 写过真元件，那份副本就旧了：下一次读重建。 */
         private void invalidate() {
             probe = null;
+            storage = null;
             cached = null;
         }
     }

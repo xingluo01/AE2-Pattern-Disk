@@ -110,6 +110,17 @@ public final class CellMarkDomain {
         List<AEKey> markers();
 
         /**
+         * 写回时用作底稿的名单：<b>配置槽里那一枚</b>，按格顺序、不按链去重、不换成「生效截断层」。
+         *
+         * <p>与 {@link #markers()} 的差别只在压缩矩阵上：那里显示的是截断层（玩家调过级、或历史账本恢复后
+         * 两者本来就不一致），而整份重写只能写配置项——写截断层等于替玩家改标记。链也不必去重：同一台里抄了
+         * 两遍的标记属于「已经这样了」，重写时按原样保留，由压缩管理域那套聚合去收拾。</p>
+         */
+        default List<AEKey> storedMarkers() {
+            return markers();
+        }
+
+        /**
          * 这张元件已经「管住」的键。
          *
          * <p>普通分区元件就是标记本身；压缩矩阵要算上每条已标记链的<b>全部成员</b>——矩阵上标了铁锭，
@@ -128,6 +139,17 @@ public final class CellMarkDomain {
 
         /** 这份视图可不可信：上游查询失败时实现必须返回 false，收集阶段会整台跳过。 */
         boolean trusted();
+
+        /**
+         * 这一格标记能不能撤掉。
+         *
+         * <p>ECO 的压缩矩阵在保存配置时会把<b>仍被库存占用</b>的标记塞回去（{@code protectOccupiedMarkers}），
+         * 所以「撤掉它」在那边不是一句话的事：写回会被上游改回来，而我们按「改过了」记账就成了假回执。
+         * 普通 AE2 分区元件没有这层保护，恒为 true。</p>
+         */
+        default boolean canRelease(AEKey marker) {
+            return true;
+        }
 
         /**
          * 把 {@code cell} 的标记整份改成 {@code markers}，其余格清空；返回是否真的动了格。
@@ -152,6 +174,16 @@ public final class CellMarkDomain {
 
         public List<AEKey> markers() {
             return view.markers();
+        }
+
+        /** 写回底稿：配置槽里的那一枚（见 {@link View#storedMarkers()}）。 */
+        public List<AEKey> writeBase() {
+            return view.storedMarkers();
+        }
+
+        /** 这一格标记能不能撤掉（ECO 会保住仍被占用的链）。 */
+        public boolean canRelease(AEKey marker) {
+            return view.canRelease(marker);
         }
 
         public Set<AEKey> coveredKeys() {
@@ -289,8 +321,22 @@ public final class CellMarkDomain {
     /** ECO 大宗压缩矩阵：一格一条链，标记物是生效截断层那一级。 */
     private record BulkView(CellBulkCutoffCompat.Site cell) implements View {
 
+        /** 显示用：界面要看见「这条链真正生效的是哪一级」。 */
         @Override
         public List<AEKey> markers() {
+            var markers = new ArrayList<AEKey>();
+            for (var marker : cell.rawMarkers()) {
+                AEItemKey key = AEItemKey.of(marker.cutoff());
+                if (key != null) {
+                    markers.add(key);
+                }
+            }
+            return List.copyOf(markers);
+        }
+
+        /** 写回用：配置槽里的那一枚，按格顺序、不去重。 */
+        @Override
+        public List<AEKey> storedMarkers() {
             var markers = new ArrayList<AEKey>();
             for (var marker : cell.rawMarkers()) {
                 AEItemKey key = AEItemKey.of(marker.item());
@@ -328,6 +374,17 @@ public final class CellMarkDomain {
         @Override
         public boolean trusted() {
             return cell.trusted();
+        }
+
+        @Override
+        public boolean canRelease(AEKey marker) {
+            for (var raw : cell.rawMarkers()) {
+                if (marker.equals(AEItemKey.of(raw.item()))) {
+                    return cell.canRelease(raw.chain());
+                }
+            }
+            // 读不到这一格（上游抖动）：不当成可撤，免得把「清不掉」记成已清。
+            return false;
         }
 
         @Override

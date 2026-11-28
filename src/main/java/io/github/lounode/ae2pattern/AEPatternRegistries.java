@@ -210,8 +210,16 @@ public final class AEPatternRegistries {
 
     /** Reference to AE2's blank pattern, exposed for the transferer's network return. */
     public static ItemStack blankPattern() {
+        return blankPattern(1);
+    }
+
+    /** 一叠空白样板；{@code count} 非正时给空栈。 */
+    public static ItemStack blankPattern(int count) {
+        if (count <= 0) {
+            return ItemStack.EMPTY;
+        }
         return new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM
-                .get(net.minecraft.resources.ResourceLocation.parse("ae2:blank_pattern")));
+                .get(net.minecraft.resources.ResourceLocation.parse("ae2:blank_pattern")), count);
     }
 
     private static DeferredItem<PatternDiskItem> disk(PatternDiskTier tier) {

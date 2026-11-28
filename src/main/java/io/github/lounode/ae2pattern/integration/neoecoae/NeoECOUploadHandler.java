@@ -66,6 +66,13 @@ final class NeoECOUploadHandler {
             var insertion = service.insertPreparedPatternReporting(
                     new ECOPreparedPattern(encoded.copy(), details, AEItemKey.of(encoded)));
 
+            // 取证一行：三种结果里只有前两种会让我们清槽，而「清槽但不退」正是玩家报的「样板被吃掉、没退还
+            // 空白样板」的两种形状（consumedSource=false，或 consumedSource=true 但没给替代物）。实机上
+            // 分不清是哪一种时，看这一行。
+            LOGGER.info("[upload] ECO 应答 result={} consumedSource={} replacement={}",
+                    insertion.result(), insertion.consumedSource(),
+                    insertion.blankReplacement().isEmpty() ? "无" : "有");
+
             if (insertion.result() == ECOPatternInsertionResult.ALREADY_PRESENT) {
                 // The network already reaches this recipe, which does not mean this item reached it. The match
                 // can come from a recipe a pattern disk absorbed - counted into the network's pattern index -
@@ -83,6 +90,7 @@ final class NeoECOUploadHandler {
                 // A slot stored the pattern as an item, so the network already holds that exact stack and the
                 // source slot is cleared without anything owed. Handing a blank back here would mint one for a
                 // pattern that was merely moved.
+                LOGGER.info("[upload] 对方报告「只搬不走」：清空编码槽、不退空白样板（若实际是把样板吃掉了，就是这一支判错）");
                 menu.clearEncodedPatternAfterUpload(ItemStack.EMPTY);
                 return;
             }
@@ -98,8 +106,13 @@ final class NeoECOUploadHandler {
      */
     private static void refundAndClear(PatternDiskEncodingTermMenu menu, ItemStack replacement) {
         if (replacement.isEmpty()) {
+            // 对方说「吸收方给不出替代物」：按契约让样板留在原地，玩家不白丢一张。这一行是「该退没退」的
+            // 第一个候选成因，实机上必须能看见。
+            LOGGER.info("[upload] 对方应答没有替代物：样板留在编码槽、不退空白样板");
             return;
         }
         menu.clearEncodedPatternAfterUpload(replacement);
+        LOGGER.info("[upload] 退还空白样板：编码槽现在{}",
+                menu.getEncodedPatternItem().isEmpty() ? "已空（退还已执行）" : "仍有样板（清空没生效，因此没退）");
     }
 }

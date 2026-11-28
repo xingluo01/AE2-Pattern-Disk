@@ -48,8 +48,16 @@ final class CellBulkDomain {
     /** 一次站点写回的结果：没变、写了、写不动（读不可信 / 换格失败 / 元件被挪走）。 */
     private enum ApplyResult { UNCHANGED, APPLIED, FAILED }
 
-    /** 一次聚合的结果：每台矩阵该留的名单，与被清掉的重复标记条数。 */
-    private record Plan(List<List<ItemStack>> wanted, int cleared) {
+    /** 一次聚合的结果：每台矩阵该留的名单，与每台被清掉的重复标记条数（只在真的写成功时计入回执）。 */
+    private record Plan(List<List<ItemStack>> wanted, List<Integer> clearedPerSite) {
+
+        int cleared() {
+            int total = 0;
+            for (int count : clearedPerSite) {
+                total += count;
+            }
+            return total;
+        }
     }
 
     /**
@@ -57,6 +65,10 @@ final class CellBulkDomain {
      *
      * <p>归属规则：每条链归目标顺序里第一个还有格位的那台，同链其余标记算重复并清掉；所有目标都满员时，
      * 链留在第一个列出它的矩阵，宁可不并也不丢。一台矩阵内部抄了两遍的也一并并掉。</p>
+     *
+     * <p><b>撤不掉的链原地不动</b>：ECO 保存配置时会把仍被库存占用的标记塞回去
+     * （{@code protectOccupiedMarkers}），所以这类链既不许搬到别台，也不计入「已清理」——先搬再清的结果是
+     * 前一台多一条、后一台照旧，账面还报了清掉几条。</p>
      */
     void consolidate() {
         var sites = collect();
@@ -65,12 +77,14 @@ final class CellBulkDomain {
         }
         var plan = plan(sites);
         int touched = 0;
+        int cleared = 0;
         var owners = new ArrayList<Object>();
         for (int index = 0; index < sites.size(); index++) {
             if (apply(sites.get(index), plan.wanted().get(index)) != ApplyResult.APPLIED) {
                 continue;
             }
             touched++;
+            cleared += plan.clearedPerSite().get(index);
             var owner = menu.ownerOf(sites.get(index).driveKey());
             if (owner != null) {
                 owners.add(owner);
@@ -80,7 +94,7 @@ final class CellBulkDomain {
             return;
         }
         menu.afterCellMoved(owners.toArray());
-        menu.noticeWith(CellManagementTermMenu.NOTICE + "bulk_consolidated", String.valueOf(plan.cleared()));
+        menu.noticeWith(CellManagementTermMenu.NOTICE + "bulk_consolidated", String.valueOf(cleared));
     }
 
     /**
@@ -99,6 +113,11 @@ final class CellBulkDomain {
         var ownerByKey = new HashMap<String, Object>();
         for (var entry : CellDriveScanner.scan(grid, false)) {
             for (var cell : entry.cells()) {
+                // 空格不是站点：扫描器会给每个空槽留一条占位（栈是空的），先在闸门前排掉，免得刷成
+                // 「minecraft:air 放错了宿主」的告警。
+                if (cell.stack().isEmpty()) {
+                    continue;
+                }
                 var owner = ownerByKey.computeIfAbsent(cell.hostKey(),
                         key -> CellDriveScanner.findOwner(grid, key));
                 if (owner == null || !CellDriveScanner.canAcceptCell(owner, cell.hostSlot(), cell.stack())) {
@@ -139,51 +158,71 @@ final class CellBulkDomain {
     private Plan plan(List<Site> sites) {
         // 链 → 列出它的站点集合（同一台里抄了两遍也只算它一次）
         var listed = new LinkedHashMap<Set<AEKey>, LinkedHashSet<Integer>>();
+        // 站点 → 它撤不掉的链（这台还存着这条链上的东西）。上游保存配置时会把它们塞回去，计划必须照着算。
+        var pinned = new ArrayList<Set<Set<AEKey>>>(sites.size());
         for (int index = 0; index < sites.size(); index++) {
+            var stuck = new LinkedHashSet<Set<AEKey>>();
             for (var marker : sites.get(index).markers()) {
                 listed.computeIfAbsent(marker.chain(), key -> new LinkedHashSet<>()).add(index);
+                if (!sites.get(index).cell().canRelease(marker.chain())) {
+                    stuck.add(marker.chain());
+                }
             }
+            pinned.add(stuck);
         }
-        // 归属只看目标顺序：每条链归顺序里第一个还有格位的那台，不管库存现在在谁那里（库存本身不动）。
-        var keepers = new LinkedHashMap<Set<AEKey>, List<Integer>>();
         var targets = targetOrder(sites);
+        logOrder(sites, targets);
+
+        // 空位：容量减去「必须原地留着」的链各占的一格（同一条链只算一格）。
         var room = new int[sites.size()];
         for (int index = 0; index < sites.size(); index++) {
-            room[index] = sites.get(index).capacity();
+            room[index] = Math.max(0, sites.get(index).capacity() - pinned.get(index).size());
         }
-        logOrder(sites, targets);
+
+        var keepers = new LinkedHashMap<Set<AEKey>, Integer>();
         for (var entry : listed.entrySet()) {
+            var chain = entry.getKey();
+            // 撤不掉的链只能留在某个占着它的站点：按目标顺序挑第一台，别处（含更靠前的无人机台）一律不加。
+            int stuckAt = firstPinned(chain, pinned, targets);
+            if (stuckAt >= 0) {
+                keepers.put(chain, stuckAt);
+                continue;
+            }
             for (int target : targets) {
                 if (room[target] <= 0) {
                     continue;
                 }
-                keepers.put(entry.getKey(), List.of(target));
+                keepers.put(chain, target);
                 room[target]--;
                 break;
             }
         }
         // 所有目标都满员：这条链留在第一个列出它的矩阵，宁可不并也不丢。
         for (var entry : listed.entrySet()) {
-            keepers.putIfAbsent(entry.getKey(), List.of(List.copyOf(entry.getValue()).get(0)));
+            keepers.putIfAbsent(entry.getKey(), List.copyOf(entry.getValue()).get(0));
         }
+
         var wanted = new ArrayList<List<ItemStack>>(sites.size());
-        int cleared = 0;
+        var clearedPerSite = new ArrayList<Integer>(sites.size());
+        int held = 0;
         for (int index = 0; index < sites.size(); index++) {
             var site = sites.get(index);
             var mine = new ArrayList<ItemStack>();
             var taken = new HashSet<Set<AEKey>>();
             for (var marker : site.markers()) {
                 var chain = marker.chain();
-                if (!keepers.get(chain).contains(index) || !taken.add(chain)) {
+                boolean keep = keepers.get(chain) == index || pinned.get(index).contains(chain);
+                if (!keep || !taken.add(chain)) {
                     continue;
                 }
                 mine.add(marker.item());
             }
-            cleared += site.markers().size() - taken.size();
+            clearedPerSite.add(site.markers().size() - taken.size());
+            held += (int) taken.stream().filter(pinned.get(index)::contains).count();
             // 归到这台、但它原本没列出的链：取来源那台的标记物。
             for (var entry : listed.entrySet()) {
                 var chain = entry.getKey();
-                if (taken.contains(chain) || !keepers.get(chain).contains(index)) {
+                if (taken.contains(chain) || keepers.get(chain) != index) {
                     continue;
                 }
                 var source = markerOf(sites.get(entry.getValue().iterator().next()), chain);
@@ -199,9 +238,20 @@ final class CellBulkDomain {
             for (int index = 0; index < wanted.size(); index++) {
                 sizes.append(index).append('=').append(wanted.get(index).size()).append(' ');
             }
-            LOGGER.info("[cell-mgmt] bulk consolidation: wanted per site: {}, cleared={}", sizes, cleared);
+            LOGGER.info("[cell-mgmt] bulk consolidation: wanted per site: {}, cleared per site: {}, held (occupied)={}",
+                    sizes, clearedPerSite, held);
         }
-        return new Plan(wanted, cleared);
+        return new Plan(wanted, List.copyOf(clearedPerSite));
+    }
+
+    /** 这条链有没有被某个站点占着；有就返回目标顺序里第一台这样的站点，没有返回 -1。 */
+    private static int firstPinned(Set<AEKey> chain, List<Set<Set<AEKey>>> pinned, List<Integer> targets) {
+        for (int target : targets) {
+            if (pinned.get(target).contains(chain)) {
+                return target;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -264,6 +314,10 @@ final class CellBulkDomain {
                     var replacement = CellBulkCutoffCompat.open(modified);
                     return replacement != null && replacement.setMarkers(markers);
                 });
+        if (!done) {
+            LOGGER.info("[cell-mgmt] bulk consolidation: 站点 {}（{}）写回失败，已回填原件",
+                    site.driveKey(), site.stack().getItem());
+        }
         return done ? ApplyResult.APPLIED : ApplyResult.FAILED;
     }
 
