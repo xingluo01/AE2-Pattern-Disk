@@ -38,7 +38,7 @@ public final class NeoECOStoragePriority implements CellDriveScanner.PriorityAda
     }
 
     /**
-     * 由 {@code NeoECOIntegration#apply()} 调用一次。地板 {@code [21.2.12,)} 保证契约在，所以不再按类名探。
+     * 由 {@code NeoECOIntegration#apply()} 调用一次。地板 {@code [21.3.0,)} 保证契约在，所以不再按类名探。
      *
      * <p>下面的 {@link LinkageError} 只覆盖注册这一步（加载桥类）。它挡的是「本模组的构建与运行期 ECO 错配」，
      * 不是「邻居太旧」——后者已被 mods.toml 的地板在加载阶段拦下。真正的契约调用在 {@link #priorityHost} 里，

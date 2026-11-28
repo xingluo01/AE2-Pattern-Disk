@@ -4,7 +4,7 @@ An addon for [Applied Energistics 2](https://github.com/AppliedEnergistics/Appli
 
 - **Loader / MC**: NeoForge 1.21.1
 - **NeoForge**: 21.1.241 up to 21.2.0
-- **AE2**: 19 or newer (built against 19.2.19)
+- **AE2**: 19 or newer (built against 19.2.20)
 - **Java**: 21
 
 ## API
@@ -138,20 +138,30 @@ from EMI's recipe categories instead.
 
 ### Development dependency: Neo ECO AE Extension
 
-The source compiles against **Neo ECO AE Extension 21.2.12** from CurseForge - no local jar is needed:
+The source compiles against **Neo ECO AE Extension 21.3.0** from CurseForge - no local jar is needed:
 
 ```groovy
-compileOnly 'curse.maven:neo-eco-ae-extension-1460639:9349859'
+compileOnly 'curse.maven:neo-eco-ae-extension-1460639:9813970'
 ```
 
-The floor this mod declares is **21.2.12**: the cell management terminal's bulk compression buttons call
-`getCompressionChain` / `getCompressionCutoff` at compile time, and those ship from that release on (upstream
-PR #141). A pack with an older NEO ECO stops the whole mod set: FML rebuilds the loading list from
-system mods only and the error screen names the range - "Mod ae2_pattern_disk only supports neoecoae
-[21.2.12,)". That is what pays for removing the reflection fallback which used to walk the chain slot by
-slot. The new carrier, the digital singularity item matrix, is registered by ECO's Bigger AE2 integration,
-so it needs Bigger AE2 installed. The dev runtime pairs this mod with **Neo ECO Prototype 1.4.3**, which
-demands the same range, so those two coordinates move together.
+The floor this mod declares is **21.3.0**. Two releases pushed it up. 21.2.12 gave the cell management
+terminal's bulk compression buttons `getCompressionChain` / `getCompressionCutoff` at compile time
+(upstream PR #141). 21.3.0 rewrote most of the addon API and moved packages around, and while every
+`api.*` class survived (191 -> 203, twelve pure additions), `ECOFastPathDispatchProvider.Preparation`
+carries a non-api type in its constructor descriptor - `ECOStatefulBatchCalculator`, which moved from
+`crafting.execution.fastpath` to `grid.crafting.execution.fastpath.state`. The descriptor changed even
+though `Preparation`'s own name did not, so the batch assembler's FastPath adapter only resolves on
+21.3.0 and newer; on an older NEO ECO it fails at dispatch time rather than at load, which is why the
+range has to say it instead of relying on a linkage error.
+
+A pack with an older NEO ECO stops the whole mod set: FML rebuilds the loading list from system mods only
+and the error screen names the range - "Mod ae2_pattern_disk only supports neoecoae [21.3.0,)". That is
+what pays for removing the reflection fallback which used to walk the chain slot by slot. The new
+carrier, the digital singularity item matrix, is registered by ECO's Bigger AE2 integration, so it needs
+Bigger AE2 installed. The dev runtime pairs this mod with **Neo ECO Prototype 1.5.1**, which demands the
+same range, so those two coordinates move together; ECO 21.3.0 also raises its floors on
+**AE2 Lightning Tech** (2.1.4-beta3) and **OmniSequence: Transfinite** (21.3.0.3), so those two dev
+coordinates had to move in the same batch.
 
 The FD Smart Pattern Bus integration (upload-to-ECO button, disk-aware insertion, pattern access
 terminal view, encoding-terminal disk list) rests on hooks that arrived in NEO ECO 21.2.1; the floor

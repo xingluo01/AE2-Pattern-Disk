@@ -49,7 +49,7 @@ configurations {
     // **保留版本更高**的那份当 mod（另一份只因坐标不同而作为普通 classpath 条目存在）——同版时无差别，
     // 版本一拉开就变成「加载哪份取决于谁更高」。
     // 2026-10-16 随 AE2 运行期升 19.2.18 加这条：按版本目录把 maven 那份钉到同一版本。两件现为同一份字节
-    // （AE2 19.2.19 的 CF 件与 maven 件 sha1 相同，`aa28d9d9…`；2026-11-09 复核三渠道一致）。
+    // （AE2 19.2.20 的 CF 件与 maven 件 sha1 相同，`6ea9ea3e…`；2026-11-28 复核 CF / Maven 两渠道一致）。
     // 注意：FML 取高版本的语义意味着「libs.versions.toml 抬了版本、而 CF 件坐标没跟着换」时，被当 mod 加载的
     // 会从 CF 件切到 maven 件（发行渠道无声切换）——两个坐标要一起动。
     configureEach {
@@ -208,7 +208,7 @@ dependencies {
     // ECOPreparedPattern / IECOPatternStorageService / api.integration.Integration /
     // ECOParallelCraftingProvider(s) / IECOStoragePriorityHost / gui.widget.UploadButton——公开签名与 21.2.6
     // 逐字相同（javap -public 逐类 diff），集成层不用改。它的必需地板仍是 ae2 [19.2.17,) 与
-    // ldlib2 [2.2.40,)，本环境分别是 19.2.19 与 2.2.40，都在区间内。
+    // ldlib2 [2.2.40,)，本环境分别是 19.2.20 与 2.2.40，都在区间内。
     //
     // 2026-10-27 升到 21.2.11（构件 9336076）：issue #134 落地后 ECOFastPathFacade 会经
     // ECOParallelCraftingProviders 发现本模组的 FastPath 适配器，long/BigInteger 入口开始生效。
@@ -226,8 +226,19 @@ dependencies {
     // 调用它，反射兜底随之删除。代价要说准：FML 对**已安装的**可选依赖同样查区间，装 21.2.1–21.2.11 时不是
     // 「本模组单独不加载」：ModSorter.sort 用 systemMods 重构造加载列表，报错屏点名「Mod ae2_pattern_disk
     // only supports neoecoae [21.2.12,)」。换到的是「不留一条永不可达的反射路径」。
-    compileOnly 'curse.maven:neo-eco-ae-extension-1460639:9349859'
-    clientCompileOnly 'curse.maven:neo-eco-ae-extension-1460639:9349859'
+    //
+    // 2026-11-28 升到 **21.3.0**（构件 9813970，2026-11-25）：上游重排了附属 API 与 Java 包名（impl/** 与 crafting/**
+    // 并进 grid/** 等，整包 1695→1957 个类，715 删 977 增），但 **api.* 一个类都没少**（191→203，12 个纯新增）。
+    // 本模组绑定的 10 个 api 类型逐个 javap -public 比对，公开签名全部逐字相同（ECOStorageCells 只多两个静态方法），
+    // 所以 src/ 一行未改即编译通过。**唯一打中的是描述符里的非 api 类型**：ECOFastPathDispatchProvider$Preparation 的
+    // 构造子是 (J, ECOStatefulBatchCalculator, Z, Predicate<Batch>)，而那个计算器类从 crafting.execution.fastpath
+    // 搬到了 grid.crafting.execution.fastpath.state —— 类名与包名都没变的是 Preparation 自己，变的是它参数的类型。
+    // 我们的 FastPath 适配器要 new 一个 Preparation，描述符因此跟着变；旧 ECO 上不会在加载期报错，而是在派发时
+    // NoSuchMethodError。地板随之从 [21.2.12,) 抬到 **[21.3.0,)**（见 mods.toml 那段），旧 ECO 上整包停在预加载。
+    // 联动地板变化：ae2lt [1.1.3,)→[2.1.4-beta3,)、molecularmanipulator [2.0.5,),[2.0.5-fix]→[21.3.0.3,)，
+    // 因此下方 ae2lt 与 OmniSequence 两条坐标同批升；useless_mod 的声明被上游删掉，本仓那条 localRuntime 保留无害。
+    compileOnly 'curse.maven:neo-eco-ae-extension-1460639:9813970'
+    clientCompileOnly 'curse.maven:neo-eco-ae-extension-1460639:9813970'
 
     // Client source set: explicit client-side API access.
     clientCompileOnly(libs.ae2)
@@ -247,7 +258,13 @@ dependencies {
     // 触发点是本仓提的 AE2 PR #9040（hasComponents 反转修复）随该版发布；改动只碰方法体与一个私有
     // 字段，无公开签名变化。CF / Modrinth / Maven 三渠道 jar sha1 同为 `aa28d9d9…`，仍满足上方
     // 「两个坐标一起动」的纪律。19.2.19 未把任何 mod 的 ae2 区间排除在外（[19.2.17,19.3) 尤其留有余量）。
-    localRuntime 'curse.maven:applied-energistics-2-223794:9519988'
+    // 2026-11-28：升 **19.2.20**（CF 9676922，2026-11-18 发布）。本版没有碰合成下单/计算路径，改动是
+    // 「书架放指南」「小额提取不再丢能量提供器」「基础元件跳过无关 key 空间探测」「Transform Logic 缓存失效」
+    // 「自动样板补货（#8873 backport）」「两条配置命令不落盘」等；编译零改动，124+ 测试全绿。
+    // 唯一值得我们盯的是 #8873：它给样板供应器加了自动补货，而我们的 `getPatternInv()` 交出去的是只读镜像
+    // （见 `PatternDiskProviderLogic`），真要补货也写不进去——实机确认一次即可。
+    // 复核三渠道一致：CF 9676922 与 maven 件 sha1 同为 `6ea9ea3e…`（2026-11-28）。
+    localRuntime 'curse.maven:applied-energistics-2-223794:9676922'
     localRuntime 'maven.modrinth:guideme:21.1.15'
 
     // AECS development integration: the jar sits in libs/, so the dev runtime - and the
@@ -400,17 +417,21 @@ dependencies {
     // registered only when the matching mod is present, and every reference lives in integration/ae2lt.
     //
     // Version choice: Thunderbolt Core 2.0.1 declares AE2 19.2.17-19.2.x, which covers both the AE2 we
-    // compile against and the latest 1.21.1 release (19.2.19). All three shipped 2026-10-01.
+    // compile against and the latest 1.21.1 release (19.2.20). All three shipped 2026-10-01.
     //
     // CAUTION: Thunderbolt Core replaces/auges AE2's autocrafting internals, so this is a deep-coupling
     // mod family (same risk shape as the Rechiseled JEI mixin that broke JEI pages - note above). After
     // any AE2 version bump, smoke test: AE2 terminal -> autocrafting panels -> a JEI recipe page.
     // Note the AE2 lower bound is exactly 19.2.17 for ae2lt/thunderbolt, so dropping the runtime AE2
     // below that (or touching the AE2 localRuntime coordinate) trips the same FML dependency check.
-    // 运行期 AE2 现为 19.2.19（升它的原因见上方 "Runtime-only development mods" 注释）：仍在 [19.2.17,19.3) 内。
-    compileOnly 'maven.modrinth:ae2-lightning-tech:2.1.2'
-    clientCompileOnly 'maven.modrinth:ae2-lightning-tech:2.1.2'
-    localRuntime 'maven.modrinth:ae2-lightning-tech:2.1.2'
+    // 运行期 AE2 现为 19.2.20（升它的原因见上方 "Runtime-only development mods" 注释）：仍在 [19.2.17,19.3) 内。
+    // 2026-11-28 升到 2.1.4-beta3（Modrinth 版本 id OkvUBTmh，2026-11-06）：ECO 21.3.0 把它写成 [2.1.4-beta3,)，
+    // 旧的 2.1.2 会在预加载被 FML 拦下，必须与 ECO 同批升。它自己的地板 thunderbolt [2.0.3,3.0.0) 与 ae2wtlib_api
+    // 两条，本环境（thunderbolt-core 2.0.3，坐标未动）都满足。本仓从它绑定的只有 ae2lt 自己的三个方块与
+    // api 面，编译已随本次整包通过；thunderbolt 的五个 api 类型属于另一个模组，本次没换件。
+    compileOnly 'maven.modrinth:ae2-lightning-tech:2.1.4-beta3'
+    clientCompileOnly 'maven.modrinth:ae2-lightning-tech:2.1.4-beta3'
+    localRuntime 'maven.modrinth:ae2-lightning-tech:2.1.4-beta3'
     compileOnly 'maven.modrinth:thunderbolt-core:2.0.3'
     clientCompileOnly 'maven.modrinth:thunderbolt-core:2.0.3'
     localRuntime 'maven.modrinth:thunderbolt-core:2.0.3'
@@ -471,9 +492,15 @@ dependencies {
     // this is the first version we can compile against - the machine itself stays free of its types and the
     // integration class is only loaded when `molecularmanipulator` is present, but the adapter does implement
     // its interface at compile time.
-    compileOnly 'curse.maven:omnisequence-transfinite-1624558:9107363'
-    localRuntime 'curse.maven:omnisequence-transfinite-1624558:9107363'    // 2.0.8（构件 9107363；原 2.0.7 = 9043224）
-    localRuntime 'curse.maven:applied-enhancements-1665696:9043227'        // 1.1.0（随 omnisequence 的地板一起升）
+    // 2026-11-28 升到 21.3.0.5（构件 9844846，2026-11-27；原 2.0.8 = 9107363）：ECO 21.3.0 把它写成 [21.3.0.3,)，
+    // 版本号体系同时从 2.0.x 跳到 21.3.x，2.0.8 会在预加载被拦下。升级前做了同一套核对：本仓绑定的 7 个
+    // api.crafting 类型（含 OmniBatchDelivery 的五个内部枚举/记录）javap -public 在 2.0.8 与 21.3.0.5 之间逐字相同，
+    // 所以 mods.toml 里那条 versionRange="*" 的「旧版退场」约定继续成立。
+    compileOnly 'curse.maven:omnisequence-transfinite-1624558:9844846'
+    localRuntime 'curse.maven:omnisequence-transfinite-1624558:9844846'    // 21.3.0.5（构件 9844846；原 2.0.8 = 9107363）
+    // 2026-11-28 升到 1.1.7（构件 9732878，2026-11-21；原 1.1.0 = 9043227）：OmniSequence 21.3.0.5 把它写成
+    // **required [1.1.2,)**（1.1.0 时这条地板还是 [1.1.0,)），不跟着升会在预加载被 FML 拦下。
+    localRuntime 'curse.maven:applied-enhancements-1665696:9732878'
 
     // InsaneAE 1.1.3（CF 构件 9474044，2026-11-06；GitHub Release 同源）：本模组提的 issue #19 在这一版
     // 落地——BulkCraftingProviderAdapters.register(Class<T>, Function<... -> BulkCraftingHandler>) 让不能
@@ -483,7 +510,7 @@ dependencies {
     // 2026-11-07 起**常驻开发运行期**：要在这里实机验证 issue #19 的整批派发（runClient / runServer 都装）。
     // 它对 AE2 的 CraftingCPUCluster 等内部类有 mixin，而默认环境里 ECO / 万象构序 / 闪电科技同样改派发链路，
     // 共存若有冲突用 -PnoInsaneae 临时摘掉做对照（照 -Pemi 的口径）。两条必需前置
-    // ae2 [19.2.15,20) 与 megacells [4.11,5) 本环境均满足（19.2.19 / 4.11.0）。
+    // ae2 [19.2.15,20) 与 megacells [4.11,5) 本环境均满足（19.2.20 / 4.11.0）。
     // 装旧版 InsaneAE 时注册口缺失：mods.toml 写 `*`，由 InsaneAEIntegration.register() 的 catch 安静退场。
     compileOnly 'curse.maven:insaneae-1627326:9474044'
     if (!project.hasProperty('noInsaneae')) {
@@ -542,19 +569,19 @@ dependencies {
     // Runtime uses the same dev jar as compile: runClient is how the integration is exercised, and a
     // published artifact may lag the version this mod was developed against.
     // 21.2.11 起 FastPath 可在开发运行期直接验证（见上方 compileOnly 那段）。
-    localRuntime 'curse.maven:neo-eco-ae-extension-1460639:9349859'
+    localRuntime 'curse.maven:neo-eco-ae-extension-1460639:9813970'
     // Neo ECO Prototype: the unofficial L1 add-on for NEO ECO (drives, energy cells, bulk matrices,
     // interfaces and a pattern provider below ECO's L4 tier). Dev-only like every other optional
     // compatibility target - it is not a published dependency of this mod, and nothing in src/ names
     // its types: the cell management terminal reaches the storage side through ECO's own classes, and
     // this add-on's L1 drive is an ECO storage host like any other. It is loaded so that enumeration
     // can be exercised against it.
-    // Hard gate: 它 1.4.3 的 mods.toml 声明 neoecoae [21.2.12,)，与上面那条 ECO 精确配对——升 ECO 就必须
-    // 同批升它，否则 FML 在预加载阶段按地板拦下。地板从 [21.2.10,) 跳到 [21.2.12,) 是搬移造成的：它的
-    // createCellInventory 契约与驱动器渲染按 21.2.12 的 storage/** 新名字编译，装旧 ECO 会 NoClassDefFoundError。1.3.6 起另有一项与本模组直接相关：SimplifyDriveBlockEntity
+    // Hard gate: 它 1.5.1（2026-11-27，构件 9844567）的 mods.toml 声明 neoecoae [21.3.0,)，与上面那条 ECO
+    // 精确配对——升 ECO 就必须同批升它，否则 FML 在预加载阶段按地板拦下；反过来装 1.4.3 配 21.3.0 也不行，它按
+    // 21.3.0 之前的 storage/** 老名字编译。1.3.6 起另有一项与本模组直接相关：SimplifyDriveBlockEntity
     // implements util.ICellHost 并补上 setCellStack(ItemStack)（我们在 issue #5 提的）。注意它的语义与
     // ECO 一致：清格传 null（EMPTY 会被 isItemValid 那道闸拒），占用时是替换而非拒绝。
-    localRuntime 'curse.maven:neo-eco-prototype-1695260:9350441'   // 1.4.3（2026-10-28；旧件 9321737 是 1.4.1）
+    localRuntime 'curse.maven:neo-eco-prototype-1695260:9844567'   // 1.5.1（2026-11-27；旧件 9350441 是 1.4.3）
     // MEGA Cells: ECO 的联动清单要求 4.11.0+（大宗盘与小型大宗矩阵），Neo ECO Prototype 也把它列为可选前置。
     // 只进开发环境。Modrinth 把该项目放在 id jjuIRIVr 下（slug 也是 megacells），RPG4EriK = 4.11.0 for
     // 1.21.1 neoforge；用 id + version id 而非版本号，免得跨 loader 解析到别的构建。

@@ -42,11 +42,16 @@ import io.github.lounode.ae2pattern.common.block.entity.BatchAssemblerBlockEntit
  * <p><b>FastPath is live on ECO 21.2.11 and newer.</b> Since upstream issue #134 (commit {@code ce67db49}),
  * {@code ECOFastPathFacade.supports}, {@code resolveProvider}, {@code prepareAllocated} and
  * {@code prepareExactAllocated} all consult {@code ECOParallelCraftingProviders}, so this registered adapter is
- * discovered and the two methods below are actually called. On an older ECO the facade still resolves providers
- * with {@code instanceof} plus two hard-coded mod bridges, which leaves FastPath dormant here while the ordinary
- * path below keeps working - that is why the mod's optional floor can stay at {@code [21.2.1,)}. One entry point
- * remains outside either discovery rule: a CPU routing through {@code prepareParallel} keeps using the
- * {@code int} capacity below.</p>
+ * discovered and the two methods below are actually called. One entry point remains outside that discovery rule:
+ * a CPU routing through {@code prepareParallel} keeps using the {@code int} capacity below.</p>
+ *
+ * <p><b>为什么地板是 21.3.0 而不是 21.2.11。</b>{@code Preparation} 的构造器是
+ * {@code (long, ECOStatefulBatchCalculator, boolean, Predicate<Batch>)}——那个计算器不是 api 类型，而 21.3.0
+ * 把它从 {@code cn.dancingsnow.neoecoae.crafting.execution.fastpath} 搬到了
+ * {@code ...grid.crafting.execution.fastpath.state}。{@code Preparation} 自己的包名类名一个没变，变的只是它
+ * 参数的类型，所以描述符跟着变：本类 {@code new Preparation(...)} 编译出的字节码只认新描述符，装旧 ECO 时
+ * 加载期不会报错，而是在第一次 FastPath 派发时 {@code NoSuchMethodError}。这也是 {@code mods.toml} 把
+ * {@code neoecoae} 抬到 {@code [21.3.0,)} 的唯一原因——api 面本身一个类都没少。</p>
  */
 final class BatchAssemblerParallelIntake implements ECOParallelCraftingProvider, ECOFastPathDispatchProvider {
 

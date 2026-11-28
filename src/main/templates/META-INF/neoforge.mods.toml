@@ -62,20 +62,28 @@ side="CLIENT"
 # PatternDiskApi and registers its own disk holders and terminal views, while this mod registers a parallel
 # intake with it and installs an upload action on this mod's terminal.
 #
-# Floor 21.2.12: the cell management terminal's bulk compression buttons call IECOBulkDisplayCell's
-# getCompressionChain / getCompressionCutoff (upstream PR #141), which ship from that release on. Those are
-# compile-time calls now, so a build below the floor would fail inside the other mod's constructor rather
-# than merely lose the buttons - hence the range, and hence no reflection fallback any more.
+# Floor 21.3.0: two separate reasons, one of them new in this version.
+#
+# (1) 21.2.12 - the cell management terminal's bulk compression buttons call IECOBulkDisplayCell's
+# getCompressionChain / getCompressionCutoff (upstream PR #141), which ship from that release on. Compile-time
+# calls, so a build below it fails inside the other mod's constructor rather than merely losing the buttons.
+#
+# (2) 21.3.0 - ECOFastPathDispatchProvider.Preparation carries a non-api type in its constructor descriptor:
+# (long, ECOStatefulBatchCalculator, boolean, Predicate<Batch>). 21.3.0 moved that class from
+# cn.dancingsnow.neoecoae.crafting.execution.fastpath to cn.dancingsnow.neoecoae.grid.crafting.execution.fastpath.state,
+# which changes the descriptor even though Preparation's own package and name did not. The batch assembler's
+# FastPath adapter constructs a Preparation, so its bytecode names the new descriptor and an older ECO answers
+# NoSuchMethodError at dispatch time - not at class load, which is why no linkage check catches it earlier.
 #
 # An older NEO ECO stops the whole pack, not just this mod: FML checks ranges on installed optional
 # dependencies and, on a miss, builds the loading list from system mods only (ModSorter.sort ->
-# verifyDependencyVersions). The screen reads "Mod ae2_pattern_disk only supports neoecoae [21.2.12,)"
+# verifyDependencyVersions). The screen reads "Mod ae2_pattern_disk only supports neoecoae [21.3.0,)"
 # (fml.modloadingissue.missingdependency.optional), so the range is named. That is the price we accept on
 # purpose, and it is why this range must not be widened without re-checking the upstream release.
 [[dependencies.${mod_id}]]
 modId="neoecoae"
 type="optional"
-versionRange="[21.2.12,)"
+versionRange="[21.3.0,)"
 ordering="AFTER"
 side="BOTH"
 
