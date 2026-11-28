@@ -6,7 +6,7 @@
 
 （本目录 `docs/` 只放文档：本手册、平台说明两份、待办及其编写规则 `TODO_STYLE.md`、上游 API 请求、发版手册 `RELEASE.md`、编码模式注册规范 `ENCODING_MODES.md`、更新日志编写规则 `CHANGELOG_STYLE.md`、资产授权清单 `ASSET_LICENSES.md`，以及两份**本机本地**信息——`LOCAL_DEPS.md`（路径索引）与 `LOCAL_CLONES.md`（上游镜像基线），后两份已列入 `.gitignore`，不随仓库分发。仓库根只留 `README.md`、`CHANGELOG.md`、`CHANGELOG_UNRELEASED.md` 这三个按惯例必须在根的文件，外加给 AI 代理的入口 `AGENTS.md`。）
 
-版本基线：NeoForge 21.1.241 / MC 1.21.1 / AE2 19.2.19 / Java 21。取数口径是 `gradle/libs.versions.toml` 的 `ae2`（`build.gradle` 走 `libs.ae2`）；`gradle.properties` 里的 `ae2_version` 是未使用的历史键，不要把它当真相。
+版本基线：NeoForge 21.1.241 / MC 1.21.1 / AE2 19.2.20 / Java 21。取数口径是 `gradle/libs.versions.toml` 的 `ae2`（`build.gradle` 走 `libs.ae2`）；`gradle.properties` 里的 `ae2_version` 是未使用的历史键，不要把它当真相。
 
 三条工程约束：
 
@@ -188,7 +188,9 @@
 
 ### 2.4 空白样板记账
 
-往磁盘里写一张样板，欠网络一张空白样板。`api/BlankPatternSink.java` 是网络那一侧的契约（扣取与退还），终端在取盘/回流时与它对账。终端自己那一格空白样板是真存货（`common/menu/slot/BlankPatternSlot.java`，上限一叠 64）：菜单每 tick 从网络补齐差额，编码与从磁盘取样板都先扣它、槽空了才向网络要；退还的空白样板也先进这一格，满了才溢出到网络。网络那侧的补料与回退都走 `StorageHelper.poweredExtraction`，与 AE2 终端取物同一道能耗口径。
+往磁盘里写一张样板，欠网络一张空白样板。`api/BlankPatternSink.java` 是网络那一侧的契约（扣取与退还），终端在取盘/回流时与它对账。终端自己那一格空白样板是真存货（`common/menu/slot/BlankPatternSlot.java`，上限 `CAPACITY = 4` 张）：菜单每 tick 从网络补齐差额，编码与从磁盘取样板都先扣它、槽空了才向网络要；退还的空白样板也先进这一格，满了才溢出到网络。网络那侧的补料与回退都走 `StorageHelper.poweredExtraction`，与 AE2 终端取物同一道能耗口径。
+
+**退还按「真的取走了几份」记账**，不按「打算清掉什么」：`PatternDock#takeEncoded()` 清空编码槽后回读那一格，只有回读为空才算清空发生了（槽被禁用、被别处改回、调用方拿着旧快照时，`AppEngSlot#set` 会静默不写）。少这一道复核，写盘与上传两条路每点一次就能刷出一张凭空多出来的空白样板。
 
 ---
 
@@ -314,6 +316,11 @@
 
 NEO ECO 的类型名与方法名集中在 `integration/neoecoae`：`NeoECOIntegration` 只做门禁与注册，带类型的桥各自成类。大宗元件的截断调级由 `EcoBulkCells` 一个适配器实现 `CellBulkCutoffCompat.Adapter`，编译期直接调上游的 `getCompressionChain` / `getCompressionCutoff`（21.2.12 起随发布件提供，故 `mods.toml` 把地板抬到 `[21.2.12,)`；装更旧的 ECO 时整包停在加载阶段）；终端只认中立接口，判定只看契约不看物品 id，所以 ECO 的大宗盘（含 MEGA 联动那批）与 21.2.12 新出的数字奇点物品存储矩阵走同一条路——后者要 Bigger AE2 在场才注册；MEGA Cells 自己那枚截断按钮仍走 `MegaCellsCompat`，不经过这条链。中立接口按「一张元件一个 `Site`」收口：聚合要看名单、格数与库存，句柄把这三样落在同一次解析上，读一律走 `stack.copy()`——上游查生效截断时会顺带做历史账户恢复并落盘，客户端算按钮状态不能写进真元件。元件管理终端的准入闸门另有一条桥 `EcoCellFormat`：它把「这张栈是不是存储矩阵」交给 ECO 自己的 `ECOStorageCells.isCellHandled` 回答，扫描器（总是加载的 common 代码）只认注册进来的中立探针，缺 ECO 时留在按接口名的兜底上。
 
+**两条「整份重写」的红线**（聚合与快捷标记都踩过，改这两个域时先读这段）：
+
+- **能写进去的只有配置槽里那一枚**。`Marker.item()` 是 `config.getStack(slot)` 那一枚，`Marker.cutoff()` 才是显示用的生效截断层——玩家调过级、或上游做历史账本恢复之后，两者本来就不是同一个物品。整份重写若拿 `cutoff` 当底稿，等于替玩家改标记，而且上游按链判定的结果与我们的计划对不上（实机表现：物品上看得见分区，元件标记槽里却是空的）。
+- **撤不掉的标记不能假装撤掉**。ECO 在 `saveConfigInventory` 里会走 `protectOccupiedMarkers` → `canRemoveMarker`，把**仍被库存占用**的标记塞回去。所以 `CellBulkCutoffCompat.Site#occupiedKeys` / `canRelease` 必须在**计划**阶段被问到：撤不掉的链原地保留、不计「已清理」，已清理的条数只在写回真的成功后才累加（以前按计划记账，结果是标记被搬到前一台、后一台的重复照旧，回执还报了清掉几条）。
+
 AE2 Lightning Tech 的封包与过载供应器**不做面板形态**：源项目两个 `Logic` 的构造写死具体方块实体类型，Part 无法复用，上游也不发行面板版本。本仓跟随这个形态取舍，不另起一套实现。
 
 EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pattern 槽是硬过滤，磁盘配方只能经高难度 IAECluster 间接进矩阵。这条适配已归档，后续不再考虑。
@@ -343,7 +350,7 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 
 - AE2 / GuideME：在 `gradle/libs.versions.toml` 里声明，`compileOnly`（AE2 另加 `accessCompileOnly` 与 `clientCompileOnly`），运行时由整合包提供。
 - JEI / EMI：`clientCompileOnly`，只是编译期 API。AE2WTLib / Jade / Polymorph / IPN 经 maven 或 CurseForge 自动解析，不需要本地 jar。
-- NEO ECO：`compileOnly` / `clientCompileOnly` 与开发运行期都用 CurseForge 发布件 `curse.maven:neo-eco-ae-extension-1460639:9349859`（21.2.12，2026-10-28）。不再需要本地 jar，也没有 `-PecoApiJar` 这类快照开关。本模组在 `mods.toml` 里把它的地板写成 `[21.2.12,)`：大宗压缩链的两个查询只从这个版本起随发布件提供，而集成层是编译期直接调用，装更旧的 ECO 时整包停在加载阶段（FML 只用 systemMods 构加载列表，报错屏点名这条区间），不是某格退化回只读。运行期 `Neo ECO Prototype` 1.4.3 同样要求 `[21.2.12,)`（21.2.12 把 `impl/storage/**` 搬进 `storage/**`，青春版按新名字编译），所以这两条坐标必须同批升。21.2.11 起 `ECOFastPathFacade` 会经 `ECOParallelCraftingProviders` 发现本模组的适配器（上游 issue #134），批处理装配室的 `long` / `BigInteger` 大批量入口随之生效。
+- NEO ECO：`compileOnly` / `clientCompileOnly` 与开发运行期都用 CurseForge 发布件 `curse.maven:neo-eco-ae-extension-1460639:9813970`（21.3.0，2026-11-25）。不再需要本地 jar，也没有 `-PecoApiJar` 这类快照开关。本模组在 `mods.toml` 里把它的地板写成 `[21.3.0,)`，原因有两个：大宗压缩链的两个查询从 21.2.12 起随发布件提供（集成层编译期直接调用）；而 21.3.0 把 `ECOStatefulBatchCalculator` 一类非 api 类型搬进 `grid/**`，`ECOFastPathDispatchProvider.Preparation` 的构造器描述符因此改变，批处理装配室的 FastPath 适配器只在新描述符上可解析——旧 ECO 上不是加载期报错，而是派发时 `NoSuchMethodError`。装更旧的 ECO 时整包停在加载阶段（FML 只用 systemMods 构加载列表，报错屏点名这条区间）。21.3.0 整包 1695→1957 个类、715 删 977 增，但 `api.*` 零删除（191→203），本模组绑定的 10 个 api 类型公开签名逐字相同，因此 `src/` 无需改动。运行期 `Neo ECO Prototype` 1.5.1 同样要求 `[21.3.0,)`，所以这两条坐标必须同批升；ECO 21.3.0 另把 ae2lt 抬到 `[2.1.4-beta3,)`、molecularmanipulator 抬到 `[21.3.0.3,)`，开发环境的两条坐标也随之同批升。21.2.11 起 `ECOFastPathFacade` 会经 `ECOParallelCraftingProviders` 发现本模组的适配器（上游 issue #134），批处理装配室的 `long` / `BigInteger` 大批量入口随之生效；21.3.0 又给同一个类加了 `registerFastPath` / `pushForJob` / `ownsJobPush` / `findFastPath`（纯新增，我们没有改用）。
 - ExtendedAE Plus：`compileOnly` / `clientCompileOnly` / 开发运行期都用 CurseForge 发布件 `curse.maven:extendedae-plus-1337639:8998231`（1.6.3，2026-09-28）。这个版本同时解决了两件事：带本模组要的终端兼容层接口（`IPatternUploadMenu` / `IPatternUploadTerminal`，1.6.2 没有），且修掉了 1.6.2 与 JEI 19.56 的不兼容（它的 `BookmarkOverlayMixin` 改引用 `mezz.jei.common.input.handlers`）。不再需要本地 jar；`-PeaePlusJar=<路径>` 保留为应急覆盖。
 - AECS：放到 `libs/ae2cs-1.21.1-1.3.0.jar`，只作运行时。**这份仍是本地件**：CurseForge 与 Modrinth 上最新的 1.21.1 发布版都停在 1.2.1（2026-07-24），1.3.0 只存在于上游 `1.21.1-main` 分支，未发版。
 - InsaneAE：`compileOnly` 与 `localRuntime` 都用 CurseForge 发布件 `curse.maven:insaneae-1627326:9474044`（1.1.3，2026-11-06），只取 `quantum` 包的 `BulkCraftingHandler` 与 `BulkCraftingProviderAdapters` 两个类型，引用全在 `integration/insaneae`。2026-11-07 起**常驻开发运行期**（`runClient` / `runServer` 都装），用来实机验证整批派发；它对 AE2 的合成 CPU 有 mixin，而默认环境里 ECO / 万象构序 / 闪电科技同样改派发链路，共存出问题时用 `-PnoInsaneae` 摘掉做对照。注册口从 1.1.3 起才有，装更旧的 InsaneAE 时由 `InsaneAEIntegration.register()` 的 `catch` 让这一项集成安静退场，所以 `mods.toml` 写 `*` 而不是地板。
