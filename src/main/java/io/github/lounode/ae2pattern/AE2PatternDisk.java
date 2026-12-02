@@ -15,6 +15,8 @@ import io.github.lounode.ae2pattern.integration.insaneae.InsaneAEIntegration;
 import io.github.lounode.ae2pattern.integration.insaneae.InsaneAESoftDep;
 import io.github.lounode.ae2pattern.integration.omnisequence.OmniSequenceIntegration;
 import io.github.lounode.ae2pattern.integration.omnisequence.OmniSequenceSoftDep;
+import io.github.lounode.ae2pattern.integration.twinstar.TwinStarIntegration;
+import io.github.lounode.ae2pattern.integration.twinstar.TwinStarSoftDep;
 import io.github.lounode.ae2pattern.network.AssemblerAnimationPayload;
 import io.github.lounode.ae2pattern.network.DiskListPayload;
 import io.github.lounode.ae2pattern.network.DiskContentPayload;
@@ -78,6 +80,11 @@ public class AE2PatternDisk {
         // 与万象构序那条分开判定：两个邻居互不依赖，装了其中一个不该影响另一个的注册。
         if (InsaneAESoftDep.isLoaded()) {
             InsaneAEIntegration.register();
+        }
+
+        // 雙星合成引擎：登记批处理装配室的整批查询。
+        if (TwinStarSoftDep.isLoaded()) {
+            TwinStarIntegration.register();
         }
 
         modBus.addListener(this::associateBlockEntities);
