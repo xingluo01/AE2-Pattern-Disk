@@ -114,7 +114,8 @@ ordering="AFTER"
 side="BOTH"
 
 # Twin-Star API (shipped inside AE2 Gravity Tech) is optional (integration/twinstar): the batch assembler
-# registers with its PushBatchers so the Twin-Star engine can hand it many crafts in one PushBatcher.push.
+# registers with its PushBatchers so the Twin-Star engine can hand it many crafts in one PushBatcher.push. That method exists from 21.0.1.2; TwinStarSoftDep checks the version at
+# run time, so versionRange stays "*" and an older build only loses the integration.
 [[dependencies.${mod_id}]]
 modId="twinstar_api"
 type="optional"

@@ -1,5 +1,8 @@
 package io.github.lounode.ae2pattern.integration.twinstar;
 
+import org.apache.maven.artifact.versioning.ArtifactVersion;
+import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
+
 import net.neoforged.fml.ModList;
 
 /**
@@ -7,13 +10,25 @@ import net.neoforged.fml.ModList;
  */
 public final class TwinStarSoftDep {
 
-    /** 目标模组 id。产品代码只认这个字符串，不认它的类。 */
+    /** 目标模组 id。 */
     public static final String MOD_ID = "twinstar_api";
+
+    /**
+     * 整批推送口 {@code PushBatcher.push} 出现的版本。更早的引擎照样能登记适配器，却会把多份材料塞进
+     * {@code pushPattern}，而本机只记一份——所以版本不够时绝不能登记。
+     */
+    private static final ArtifactVersion FIRST_WITH_BATCH_PUSH = new DefaultArtifactVersion("21.0.1.2");
 
     private TwinStarSoftDep() {}
 
-    /** 目标模组是否在场。 */
-    public static boolean isLoaded() {
-        return ModList.get().isLoaded(MOD_ID);
+    /** 目标模组在场且带整批推送口。集成类是否加载，以它为前提。 */
+    public static boolean isSupported() {
+        return ModList.get().getModContainerById(MOD_ID)
+                .map(mod -> hasBatchPush(mod.getModInfo().getVersion()))
+                .orElse(false);
+    }
+
+    static boolean hasBatchPush(ArtifactVersion version) {
+        return version.compareTo(FIRST_WITH_BATCH_PUSH) >= 0;
     }
 }

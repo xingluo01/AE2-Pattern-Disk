@@ -512,6 +512,11 @@ dependencies {
     // 共存若有冲突用 -PnoInsaneae 临时摘掉做对照（照 -Pemi 的口径）。两条必需前置
     // ae2 [19.2.15,20) 与 megacells [4.11,5) 本环境均满足（19.2.20 / 4.11.0）。
     // 装旧版 InsaneAE 时注册口缺失：mods.toml 写 `*`，由 InsaneAEIntegration.register() 的 catch 安静退场。
+    // 雙星合成引擎（AE2 Gravity Tech 内嵌）：只引用 PushBatcher / PushBatchers，引用收在
+    // integration/twinstar，由版本门禁后才加载（见 TwinStarSoftDep）。
+    compileOnly 'lumina1104vt:Twinstar:21.0.1.2'
+    testImplementation 'lumina1104vt:Twinstar:21.0.1.2'
+
     compileOnly 'curse.maven:insaneae-1627326:9474044'
     if (!project.hasProperty('noInsaneae')) {
         localRuntime 'curse.maven:insaneae-1627326:9474044'
@@ -687,6 +692,17 @@ repositories {
             maven { url = 'https://cursemaven.com' }
         }
         filter { includeGroup 'curse.maven' }
+    }
+    // Twin-Star 合成引擎的接口 jar 发布在它自己仓库的 GitHub Release 上（tag 即版本号）。
+    exclusiveContent {
+        forRepository {
+            ivy {
+                url = 'https://github.com/'
+                patternLayout { artifact '[organisation]/[module]/releases/download/[revision]/twinstar-[revision].jar' }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeGroup 'lumina1104vt' }
     }
 }
 
