@@ -30,7 +30,7 @@ class TwinStarBatcherTest {
         assertTrue(TwinStarSoftDep.hasBatchPush(new DefaultArtifactVersion("21.0.2.0")));
     }
 
-    /** 报价同时受「引擎想要几份」与「缓冲装得下几份」约束；装不下时如实答 0，由上游并回单份。 */
+    /** 报给引擎的份数受 wanted 与缓冲容量共同约束；装不下时答 0。 */
     @Test
     void batchRunsIsClampedByWantedAndCapacity() {
         assertEquals(8L, TwinStarBatcher.batchRuns(500L, 8L));

@@ -517,11 +517,9 @@ dependencies {
         localRuntime 'curse.maven:insaneae-1627326:9474044'
     }
 
-    // 双星合成引擎（AE2 Gravity Tech 内嵌的 twinstar_api）：只引用 PushBatcher / PushBatchers 两个接口，
-    // 引用全部收在 integration/twinstar，且由 mod id + 版本双门禁后才加载（见 TwinStarSoftDep）。接口件
-    // 发布在上游仓库的 GitHub Release 上（tag 即版本号），所以下面那条 ivy 仓库只认 lumina1104vt。
-    // -PtwinstarJar=<jar 路径> 是应急覆盖：上游删件或换包时不必等本仓改坐标。
-    // 版本号与 TwinStarSoftDep.FIRST_WITH_BATCH_PUSH 两处同步——改一处就要改另一处。
+    // 双星合成引擎（AE2 Gravity Tech 内嵌的 twinstar_api）：只引用 PushBatcher / PushBatchers 两个类型，
+    // 引用收在 integration/twinstar，版本门禁见 TwinStarSoftDep；-PtwinstarJar=<路径> 可覆盖坐标。
+    // twinstarVersion 与 TwinStarSoftDep.FIRST_WITH_BATCH_PUSH 同步。
     def twinstarVersion = '21.0.1.2'
     def twinstarJar = providers.gradleProperty('twinstarJar').map { file(it) }.getOrNull()
     if (twinstarJar != null) {

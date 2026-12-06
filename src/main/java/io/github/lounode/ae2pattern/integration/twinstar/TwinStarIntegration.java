@@ -6,10 +6,10 @@ import org.slf4j.LoggerFactory;
 import com.lumina.twinstar.api.PushBatchers;
 
 /**
- * 双星合成引擎集成的落地点：把批处理装配室登记进它的 {@code PushBatchers}。
+ * 把批处理装配室登记进双星引擎的 {@code PushBatchers}。
  *
- * <p><b>只在 {@link TwinStarSoftDep#isSupported()} 时加载</b>——本类与 {@link TwinStarBatcher} 编译期
- * 引用它的类型，缺席时加载会 {@code NoClassDefFoundError}。</p>
+ * <p>只在 {@link TwinStarSoftDep#isSupported()} 为真时加载：本类编译期引用上游类型，缺席时加载会
+ * {@code NoClassDefFoundError}。</p>
  */
 public final class TwinStarIntegration {
 
@@ -17,7 +17,7 @@ public final class TwinStarIntegration {
 
     private TwinStarIntegration() {}
 
-    /** 登记适配器。任何失败都只让这一个集成退场，机器回到逐份派发。 */
+    /** 登记适配器。失败只影响这一个集成，机器保持逐份派发。 */
     public static void register() {
         try {
             PushBatchers.register(new TwinStarBatcher());

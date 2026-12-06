@@ -369,9 +369,9 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 - Twin-Star（AE2 Gravity Tech 内嵌的 `twinstar_api`）：`compileOnly` / `testImplementation` 指向
   `lumina1104vt:Twinstar:21.0.1.2`，走 `build.gradle` 里那条只限 `lumina1104vt` 的 ivy 仓库
   （`https://github.com/lumina1104vt/Twinstar/releases/download/<tag>/twinstar-<tag>.jar`）。只用来编译
-  `PushBatcher` / `PushBatchers` 两个接口，不随产物分发；上游删件或换包时用 `-PtwinstarJar=<路径>` 覆盖。
+  `PushBatcher` / `PushBatchers` 两个类型，不随产物分发；上游删件或换包时用 `-PtwinstarJar=<路径>` 覆盖。
   运行期按 `twinstar_api` 的版本门禁登记（`TwinStarSoftDep`，21.0.1.2 起才有整批推送口），`mods.toml`
-  因此写 `*`；版本号与 `build.gradle` 里的 `twinstarVersion` 两处同步。
+  因此写 `*`。
 
 ---
 
@@ -434,6 +434,8 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 **注释里带原因的，别当废话删**
 
 `CellBuffer` 的"全有或全无"、`SmoothReturnQueue` 的额度与优先通道、`ProductDelivery` 的"失败只报一次"、`PatternPlanCache` 的余料约定、`DiskPatternView` 的"缓存拿引用做键"——这些都是踩过坑写下来的。改动前先读完整段。
+
+新写的注释从简：只写接口约束与不显然的前提，不写改动沿革与成因复盘。
 
 ---
 
