@@ -113,6 +113,16 @@ versionRange="*"
 ordering="AFTER"
 side="BOTH"
 
+# Twin-Star API (shipped inside AE2 Gravity Tech) is optional (integration/twinstar): the batch assembler
+# registers with its PushBatchers so the Twin-Star engine can hand it many crafts in one PushBatcher.push. That method exists from 21.0.1.2; TwinStarSoftDep checks the version at
+# run time, so versionRange stays "*" and an older build only loses the integration.
+[[dependencies.${mod_id}]]
+modId="twinstar_api"
+type="optional"
+versionRange="*"
+ordering="AFTER"
+side="BOTH"
+
 # Jade is optional and has real code on our side (integration/jade), so the relationship is declared instead of
 # being left to the dev runtime. 15.10.6 is the API this mod compiles against. CLIENT because that plugin is a
 # display integration Jade discovers on its own; a server that happens to run Jade is not checked (AE2 declares
