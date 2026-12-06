@@ -71,6 +71,9 @@ against can differ and is listed in `gradle/libs.versions.toml`.
   at a time (needs 1.1.3 or newer for the adapter registry; older versions silently keep AE2's normal dispatch)
 - `thunderbolt` — `*`; its CPU-side batch dispatcher drives the batch assembler with one bulk hand-over
   (needs 2.0.3 or newer for the global adapter table; older versions silently keep AE2's normal dispatch)
+- `twinstar_api` — `*`; the Twin-Star engine bundled with AE2 Gravity Tech drives the batch assembler with
+  one bulk hand-over (needs 21.0.1.2 or newer for the batch push; older versions silently keep AE2's normal
+  dispatch)
 
 **Detected at runtime, not declared**
 

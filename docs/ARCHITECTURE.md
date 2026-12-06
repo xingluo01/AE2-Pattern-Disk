@@ -50,7 +50,7 @@
 | `common/recipe` | 1 | 洗掉磁盘标记的合成 `ClearDiskMarkRecipe`（见游戏内指南的 pattern disk 页） |
 | `common/util` | 2 | NBT 与掉落物小工具 |
 | `network` | 10 | 数据包（客户端与服务端各半） |
-| `integration/…` | 29 | 邻居模组适配，一个包一个邻居（13 个子包 + `package-info`） |
+| `integration/…` | 59 | 邻居模组适配，一个包一个邻居（15 个子包 + `package-info`） |
 | `config` | 3 | 模组配置 |
 | `client`（客户端源集根） | 2 | 客户端入口 `AE2PatternDiskClient`、物品显示属性 `InitPatternDiskProperties` |
 | `client/gui` | 33 | 屏幕、面板、按钮、表格模型 |
@@ -59,14 +59,14 @@
 | `client/render` | 2 | 高效分子装配室的 BEISR 与驱动器高亮 |
 | `mixin` | 1 | `KeySortersMixin`，在客户端源集，见 §7 |
 
-主源集 182 个 `.java`，客户端源集 83 个。
+主源集 215 个 `.java`，客户端源集 89 个。
 
 ### 分层规矩
 
 - `api` 只放第三方会写的类型（接口、数据对象、门面）。它不反向依赖 `common/menu` 或屏幕。
 - `common/logic` 里放"能单独读懂、能单独讲清"的东西：`CellBuffer`、`SmoothReturnQueue`、`PatternPlanCache`、`BatchSynthesisEngine`、`BatchLane`、`ProductDelivery`、`TransfererOperations`、`AssemblerOutputResolver`、`DiskSlotVersions`。回调优先——构造参数接 `Supplier` / `Runnable`，不主动抓菜单服务。确实需要宿主时可以直接收 BE 类型（`TransfererOperations` 收 `PatternTransfererBlockEntity`，`PatternDiskProviderLogic` 收 MC `BlockEntity`），该不该留在 logic 按 §9 那三个"不"判，不按"认不认识 BE"判。当前回归测试覆盖 `common/menu` 的元件表与统计缓存，本包的供应器阻挡、抽取节拍、磁盘契约、流体替代与 `BatchLane` 调度。
 - `common/menu` 里放"必须知道菜单服务"的东西。判据很简单：一段代码要不要用 `getPlayer()`、`sendClientAction`、`notify*`、`sendPacketToClient`？要，就留在菜单。
-- `integration/<邻居>` 只写那个邻居的适配，**邻居的类型不得漏进总是加载的类**（这才是红线，见 §6）。核心代码引用 `integration` 包自己写的门禁与契约类是允许的，现在是 7 个文件共 19 处 import：入口 `AE2PatternDisk`（5，五个软依赖门禁）、`AEPatternRegistries`（4，NeoForge 延迟注册必须在物品注册处拿到无线终端的类型 + EAE+ 契约）、`PatternDiskEncodingTermMenu`（6，高级/雕凿/过载/polymorph）、`PatternEncodingLogic`、`PatternDiskProviderLogic`、`PatternDiskProviderMenu`、`SelfAssemblingPatternDiskProviderLogic` 各 1。客户端侧 `client` 核心包对 `client/integration` 是 **0 处 import**，比主源集更严。
+- `integration/<邻居>` 只写那个邻居的适配，**邻居的类型不得漏进总是加载的类**（这才是红线，见 §6）。核心代码引用 `integration` 包自己写的门禁与契约类是允许的：现在是 11 个文件共 43 处 import，入口 `AE2PatternDisk` 占 15 处（7 个软依赖门禁 + 8 个门禁通过后才碰的注册/特性类），其余分散在 `AEPatternRegistries`（5）、`EncodingTermStateMenu`（6）、`PatternDiskEncodingTermMenu`（6）、`EncodingTierMenuState`（4）、`EncodeCellEditor`（2），以及 `PatternDiskProviderLogic` / `ProviderPushTargets` / `PatternEncodingLogic` / `PatternDiskProviderMenu` / `SelfAssemblingPatternDiskProviderLogic` 各 1 处。客户端侧 `client` 核心包对 `client/integration` 是 14 处 import。
 - `common/menu` 与 `common/logic` 的归属按内容判、不按"能不能单独测"判：`DiskEncodingLogic`、`PatternEncodingLogic`、`DiskIndex`、`DiskMarkRules`、`ProcessingOutputMath` 都不碰菜单服务，看着像 logic，但它们读写的是菜单的 `@GuiSync` 项与宿主接口，留在 `common/menu` 是和协议同位置，不要搬。
 
 ### 文件规模与拆分深度
@@ -310,6 +310,7 @@
 | Polymorph | `integration/polymorph` | `client/integration/polymorph` | 多结果配方由玩家选 |
 | InsaneAE | `integration/insaneae` | — | 量子 CPU 的整批派发：适配器注册表 + `BulkCraftingHandler`（上游 issue #19 / 1.1.3） |
 | AE2 Lightning Tech / Thunderbolt Core | `integration/ae2lt`、`integration/ae2lt/batch` | `client/integration/ae2lt` | 过载编码、封包与过载供应器；CPU 批量派发的 `BatchProviderResolver`（2.0.3 起） |
+| Twin-Star（AE2 Gravity Tech 内嵌的 `twinstar_api`） | `integration/twinstar` | — | 批处理装配室的整批派发：登记 `PushBatchers` 适配器，引擎一次交多份 |
 | JEI / EMI / IPN / JECH | — | `client/integration` | 配方导入、幽灵物品、整理、拼音搜索 |
 
 客户端那边有个反复出现的写法：`ClientExtendedAEPlusCompat` 这类**把"带契约的邻居在场"变成一屏**的类。理由是编译期可选依赖的类型名一旦出现在总是加载的类里，缺那个模组的玩家就会在加载阶段炸掉；把名字关进只在门禁通过后才碰的类，缺了就只是一屏。
@@ -365,6 +366,12 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
   门禁按 `thunderbolt` modid（API 在库里，AE2LT 本体把它列为必需前置 `[2.0.3,3.0.0)`）；
   `mods.toml` 写 `*` 不设地板，旧版由 `ThunderboltBatchIntegration.register()` 的 `catch` 安静退场。
   登记时机按上游约定放在 `commonSetup` 的串行 `enqueueWork`，不在模组构造期。
+- Twin-Star（AE2 Gravity Tech 内嵌的 `twinstar_api`）：`compileOnly` / `testImplementation` 指向
+  `lumina1104vt:Twinstar:21.0.1.2`，走 `build.gradle` 里那条只限 `lumina1104vt` 的 ivy 仓库
+  （`https://github.com/lumina1104vt/Twinstar/releases/download/<tag>/twinstar-<tag>.jar`）。只用来编译
+  `PushBatcher` / `PushBatchers` 两个接口，不随产物分发；上游删件或换包时用 `-PtwinstarJar=<路径>` 覆盖。
+  运行期按 `twinstar_api` 的版本门禁登记（`TwinStarSoftDep`，21.0.1.2 起才有整批推送口），`mods.toml`
+  因此写 `*`；版本号与 `build.gradle` 里的 `twinstarVersion` 两处同步。
 
 ---
 
