@@ -512,14 +512,24 @@ dependencies {
     // 共存若有冲突用 -PnoInsaneae 临时摘掉做对照（照 -Pemi 的口径）。两条必需前置
     // ae2 [19.2.15,20) 与 megacells [4.11,5) 本环境均满足（19.2.20 / 4.11.0）。
     // 装旧版 InsaneAE 时注册口缺失：mods.toml 写 `*`，由 InsaneAEIntegration.register() 的 catch 安静退场。
-    // 雙星合成引擎（AE2 Gravity Tech 内嵌）：只引用 PushBatcher / PushBatchers，引用收在
-    // integration/twinstar，由版本门禁后才加载（见 TwinStarSoftDep）。
-    compileOnly 'lumina1104vt:Twinstar:21.0.1.2'
-    testImplementation 'lumina1104vt:Twinstar:21.0.1.2'
-
     compileOnly 'curse.maven:insaneae-1627326:9474044'
     if (!project.hasProperty('noInsaneae')) {
         localRuntime 'curse.maven:insaneae-1627326:9474044'
+    }
+
+    // 双星合成引擎（AE2 Gravity Tech 内嵌的 twinstar_api）：只引用 PushBatcher / PushBatchers 两个接口，
+    // 引用全部收在 integration/twinstar，且由 mod id + 版本双门禁后才加载（见 TwinStarSoftDep）。接口件
+    // 发布在上游仓库的 GitHub Release 上（tag 即版本号），所以下面那条 ivy 仓库只认 lumina1104vt。
+    // -PtwinstarJar=<jar 路径> 是应急覆盖：上游删件或换包时不必等本仓改坐标。
+    // 版本号与 TwinStarSoftDep.FIRST_WITH_BATCH_PUSH 两处同步——改一处就要改另一处。
+    def twinstarVersion = '21.0.1.2'
+    def twinstarJar = providers.gradleProperty('twinstarJar').map { file(it) }.getOrNull()
+    if (twinstarJar != null) {
+        compileOnly files(twinstarJar)
+        testImplementation files(twinstarJar)
+    } else {
+        compileOnly "lumina1104vt:Twinstar:${twinstarVersion}"
+        testImplementation "lumina1104vt:Twinstar:${twinstarVersion}"
     }
 
     // 试装后又摘掉的：**Mek Energistics（mekenergistics）**。它与 ECO 双向集成（ECO 侧有

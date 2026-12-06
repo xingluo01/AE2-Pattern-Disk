@@ -6,7 +6,7 @@ import org.slf4j.LoggerFactory;
 import com.lumina.twinstar.api.PushBatchers;
 
 /**
- * 雙星合成引擎集成的落地点：把批处理装配室登记进它的 {@code PushBatchers}。
+ * 双星合成引擎集成的落地点：把批处理装配室登记进它的 {@code PushBatchers}。
  *
  * <p><b>只在 {@link TwinStarSoftDep#isSupported()} 时加载</b>——本类与 {@link TwinStarBatcher} 编译期
  * 引用它的类型，缺席时加载会 {@code NoClassDefFoundError}。</p>

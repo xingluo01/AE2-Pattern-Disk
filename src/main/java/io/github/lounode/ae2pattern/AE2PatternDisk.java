@@ -82,7 +82,7 @@ public class AE2PatternDisk {
             InsaneAEIntegration.register();
         }
 
-        // 雙星合成引擎：登记批处理装配室的整批查询。
+        // 双星合成引擎：登记批处理装配室的整批查询。
         if (TwinStarSoftDep.isSupported()) {
             TwinStarIntegration.register();
         }
