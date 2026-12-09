@@ -96,8 +96,37 @@ public final class PatternDiskApi {
      *
      * <p>9 added {@link #maxPatterns}, so a host's capacity can be measured from the disks it actually
      * holds instead of assumed from a constant.</p>
+     *
+     * <p>10 增加终端库存上传接口，供外部终端显式写入磁盘。</p>
      */
-    public static final int API_VERSION = 9;
+    public static final int API_VERSION = 10;
+
+    /** 判断终端库存是否提供样板磁盘上传入口，空盘也可识别。 */
+    public static boolean supportsTerminalUpload(@Nullable InternalInventory inventory) {
+        return terminalDiskRows(inventory) != null;
+    }
+
+    /** 判断指定终端行是否由磁盘提供。 */
+    public static boolean isTerminalDiskRow(InternalInventory inventory, int slot) {
+        var rows = terminalDiskRows(inventory);
+        return rows != null && slot >= inventory.size() - rows.size() && slot < inventory.size();
+    }
+
+    /**
+     * 向终端库存背后的磁盘写入一张编码样板，模拟时不改盘、不结算。
+     * 返回未接收的样板，成功时返回空栈。仅在服务端线程调用。
+     */
+    public static ItemStack uploadToTerminalDisks(InternalInventory inventory, ItemStack pattern, boolean simulate) {
+        var rows = terminalDiskRows(inventory);
+        return rows == null ? pattern : rows.insertIntoDisks(pattern, simulate);
+    }
+
+    private static @Nullable PatternDiskRemoveInventory terminalDiskRows(@Nullable InternalInventory inventory) {
+        if (inventory instanceof PatternDiskHostView hostView) {
+            inventory = hostView.diskRows();
+        }
+        return inventory instanceof PatternDiskRemoveInventory rows ? rows : null;
+    }
 
     private static final Logger LOGGER = LoggerFactory.getLogger("ae2_pattern_disk.api");
 
