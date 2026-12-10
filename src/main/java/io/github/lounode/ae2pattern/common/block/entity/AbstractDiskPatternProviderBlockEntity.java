@@ -136,6 +136,11 @@ public abstract class AbstractDiskPatternProviderBlockEntity<L extends PatternPr
         } else if (getLogic() instanceof DiskProviderTicker ticker) {
             ticker.tickServer();
         }
+        // 欠账每秒从网络补扣一张：盘上的债靠这条慢慢还清，上限也随之恢复。放在这里而不是逻辑里，
+        // 是因为四种方块形态（本体、闪电科技两种、AECS）都经过这个 tick，只有面板形态没有 tick（见类注释）。
+        if (level != null && level.getGameTime() % 20 == 0) {
+            disks.settleDebt();
+        }
     }
 
     @Override

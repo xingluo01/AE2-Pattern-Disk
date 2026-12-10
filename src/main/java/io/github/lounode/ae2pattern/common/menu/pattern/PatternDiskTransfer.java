@@ -7,6 +7,8 @@ import appeng.api.crafting.PatternDetailsHelper;
 
 import org.jetbrains.annotations.Nullable;
 
+import io.github.lounode.ae2pattern.api.PatternDiskApi;
+import io.github.lounode.ae2pattern.api.VirtualPatternAccess;
 import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
 import io.github.lounode.ae2pattern.common.menu.pattern.EncodingTermStateMenu.ExtractRequest;
 import io.github.lounode.ae2pattern.common.menu.pattern.EncodingTermStateMenu.ExtractTarget;
@@ -143,6 +145,13 @@ final class PatternDiskTransfer {
             if (request.target == ExtractTarget.ENCODED_SLOT || !hasRoomFor(request.target)) {
                 return;
             }
+            // 欠着账的盘不能离开槽位：债跟着盘走，盘一出去这格就收不回来了。
+            if (PatternDiskApi.isIndebted(stack)) {
+                LOGGER.info("[encoding] 取出整张磁盘被拒：diskSlot={} 欠 {} 张空白样板",
+                        ref.slot(), PatternDiskApi.debt(stack));
+                menu.tell("gui.ae2_pattern_disk.encoding_terminal.disk_locked", stack.getHoverName());
+                return;
+            }
             inv.setItemDirect(ref.slot(), ItemStack.EMPTY);
             menu.syncDiskList(true);
             deliverExtracted(stack.copy(), request.target);
@@ -161,23 +170,31 @@ final class PatternDiskTransfer {
         if (!hasRoomFor(request.target)) {
             return;
         }
-        int blanksBefore = menu.dock().blankCount();
-        if (!menu.consumeBlankPattern()) {
+        // 闸口：终端槽与网络都拿不出这张空白样板就当场拒绝。取走一件实物凭什么不扣账——欠账只是兜底
+        // （闸口说拿得出、真扣的时候刚好没了），不是"可以白拿"的许可。口径与编码终端的 canEncode 一致。
+        if (menu.dock().blankCount() <= 0 && menu.networkBlankPatternCount <= 0) {
             LOGGER.info("[encoding] 取出样板 #{} 被拒：终端空白样板槽 {} 张、网络 {} 张，都拿不出这一张",
-                    request.index, blanksBefore, menu.networkBlankPatternCount);
+                    request.index, menu.dock().blankCount(), menu.networkBlankPatternCount);
+            menu.tell("gui.ae2_pattern_disk.encoding_terminal.no_blank_pattern");
             return;
         }
-        // 扣账点：槽里减少了多少就在日志里体现多少。若这一行显示「没有减少」而取出仍然成功，说明这一张是从
-        // 网络扣的；若槽里随后又回到 4 张，那是下一 tick 的 refill 从网络补回来的，不是凭空多出来的。
-        LOGGER.info("[encoding] 取出样板 #{}：空白样板槽 {} -> {}（网络余 {}），落点 {}",
-                request.index, blanksBefore, menu.dock().blankCount(),
-                menu.networkBlankPatternCount, request.target);
-
-        var extracted = patterns.get(request.index).copy();
+        // 记账走公开的那道口（VirtualPatternAccess）：扣账/记债/锁的规则只有一份，自建终端与适配设备共用。
+        // 闸口刚说拿得出，这里的 draw 若仍失败（竞态），allowDebt 让这一张记成债而不是凭空消失。
+        int blanksBefore = menu.dock().blankCount();
+        int debtBefore = PatternDiskApi.debt(stack);
         var updated = stack.copy();
-        disk.removeAt(updated, request.index);
+        var take = VirtualPatternAccess.take(updated, request.index,
+                count -> menu.consumeBlankPattern(), true);
+        if (!take.taken()) {
+            LOGGER.info("[encoding] 取出样板 #{} 失败：盘已锁或下标失效", request.index);
+            notifyContentChanged();
+            return;
+        }
+        LOGGER.info("[encoding] 取出样板 #{}：空白样板槽 {} -> {}（网络余 {}），这张盘欠账 {} -> {}，落点 {}",
+                request.index, blanksBefore, menu.dock().blankCount(), menu.networkBlankPatternCount,
+                debtBefore, take.debtAfter(), request.target);
         menu.writeDiskSlot(inv, ref.slot(), updated);
-        deliverExtracted(extracted, request.target);
+        deliverExtracted(take.pattern(), request.target);
     }
 
     /** 取出来的东西有没有地方放。 */

@@ -13,6 +13,9 @@ import appeng.api.stacks.AEItemKey;
 import appeng.core.definitions.AEItems;
 
 /**
+ * <p><b>Legacy：本模组已不再把这份视图交给 AE2。</b>保留它只为二进制兼容与"自己造一台宿主"的外部适配；本模组的
+ * 编码/管理终端走 {@link VirtualPatternAccess}。它不认欠账与只读镜像这两条新规则，别拿它当取走样板的通路。</p>
+ *
  * Terminal-facing view of the disks held by an ME pattern disk provider, shared by both of its forms
  * (the in-world block and the cable-attached panel part).
  *

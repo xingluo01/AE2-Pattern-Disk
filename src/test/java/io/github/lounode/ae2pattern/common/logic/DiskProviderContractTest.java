@@ -19,9 +19,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * </p>
  *
  * <ul>
- * <li>面板宿主的 {@code getTerminalPatternInventory()}：AE2 的默认实现把 {@code getLogic().getPatternInv()}
- * 交给终端，而那栏对我们是磁盘的派生副本——失去覆写就等于样板访问终端读的是镜像，取走时碰不到磁盘。方块侧这道
- * 锚点挂在基类的 {@code @Override} 上、由编译期守，面板基类继承 {@code AEBasePart} 挂不住注解，只剩三个具体面板
+ * <li>面板宿主的 {@code getTerminalPatternInventory()}：自 11 号 API 起它必须交出<b>空栏</b>——样板只能由本模组的
+ * 编码/管理终端经 {@code VirtualPatternAccess} 读写，PAT 与外部适配一律看不到盘上的样板。这行以覆写形式留在每个
+ * 具体面板上，是为了让它有固定落点：谁把它删掉、改成返回镜像，AE2 的默认实现就会把镜像交给终端。方块侧这道锚点
+ * 挂在基类的 {@code @Override} 上、由编译期守，面板基类继承 {@code AEBasePart} 挂不住注解，只剩三个具体面板
  * 各自那一行。</li>
  * <li>{@code PatternProviderLogic#clearContent()}：父实现逐槽清镜像，每槽一次通知会把重建量放大成几千万次槽访问；
  * 删掉覆写照样编译通过，只变慢。</li>

@@ -15,6 +15,7 @@ import net.minecraft.world.level.Level;
 import appeng.api.crafting.IPatternDetails;
 
 import io.github.lounode.ae2pattern.api.PatternClassifier;
+import io.github.lounode.ae2pattern.api.PatternDiskApi;
 import io.github.lounode.ae2pattern.api.IPatternDisk;
 import io.github.lounode.ae2pattern.api.PatternDiskContents;
 import io.github.lounode.ae2pattern.common.pattern.PatternDiskTier;
@@ -224,7 +225,9 @@ public class PatternDiskItem extends Item implements IPatternDisk {
     }
 
     /**
-     * Removes the pattern at the given index. No-op if the index is invalid.
+     * Removes the pattern at the given index. No-op if the index is invalid, or if this disk is a
+     * read-only mirror (its patterns are frozen: the mirror exists so the machine keeps running while the
+     * real disk is gone, not as a second copy to take from).
      */
     @Override
     public void removeAt(ItemStack disk, int index) {
@@ -249,8 +252,14 @@ public class PatternDiskItem extends Item implements IPatternDisk {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, tooltip, flag);
         var contents = contents(stack);
-        tooltip.add(Component.translatable("ae2_pattern_disk.tooltip.capacity", contents.used(), contents.capacity())
+        tooltip.add(Component.translatable("ae2_pattern_disk.tooltip.capacity", contents.used(),
+                contents.effectiveCapacity())
                 .withStyle(ChatFormatting.GRAY));
+        if (contents.debt() > 0) {
+            // 债占的是上限：说清楚欠几张、上限因此缩到多少，玩家才知道"写一张样板进来"能把它还掉。
+            tooltip.add(Component.translatable("ae2_pattern_disk.tooltip.debt", contents.debt(),
+                    contents.capacity()).withStyle(ChatFormatting.RED));
+        }
         if (contents.isTyped()) {
             tooltip.add(Component.translatable("ae2_pattern_disk.tooltip.type", typeName(contents.type()))
                     .withStyle(ChatFormatting.GRAY));

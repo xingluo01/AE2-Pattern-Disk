@@ -45,16 +45,13 @@ import org.slf4j.LoggerFactory;
  *   <li><b>Writing a pattern to a disk.</b> {@link #insert} is the counterpart of {@link #canAccept}: a
  *       caller told yes writes here and gets the same answer, plus whatever the disk refused. Writing owes
  *       the ME network a blank pattern, which is what {@link BlankPatternSink} accounts for; pass
- *       {@code null} when the caller has no network to charge. {@link #removeAt} is the removal half, and
+ *       {@code null} when the caller has no network to charge. 欠着账的盘写入时不问网络：省下的那张先抵自己欠的账
+ *       （见 {@link #isIndebted}），抵完仍有欠账就继续欠着，不会再向网络多要一张。 {@link #removeAt} is the removal half, and
  *       leaves the accounting to the caller.</li>
- *   <li><b>Serving the disks a machine holds.</b> {@link #terminalView} wraps slots that contain disks
- *       into an inventory whose rows are the patterns <em>on</em> those disks - the shape AE2's pattern
- *       access terminal reads, so the recipes show up there instead of an undecodable disk item.</li>
- *   <li><b>Writing onto the disks a terminal shows.</b> {@link #uploadTarget} turns a host's terminal
- *       inventory into an {@link IPatternDiskUploadTarget}, whose {@code upload} lands a pattern on a disk
- *       behind it under the same rules as {@link #insert} - room, the disk's locked type, the same-result
- *       exclusion and the blank-pattern accounting. A {@code null} answer means the view has no disks, so it
- *       is also the question "can I upload here".</li>
+ *   <li><b>虚拟样板（推荐入口）。</b> {@link VirtualPatternAccess} 是读写"盘上样板"的唯一入口：它自己判欠账与
+ *       只读镜像、自己记账，调用方不必知道闸口与债务细节。终端视图与上传目标这两条旧路（{@link #terminalView}、
+ *       {@link #uploadTarget}）仍为二进制兼容留着，但本模组自己的宿主已不再把它们交给 AE2——需要适配的设备应改调
+ *       {@code VirtualPatternAccess}，而不是自建视图。</li>
  *   <li><b>Listing the disks on a grid.</b> {@link #diskHosts} is the same set the encoding and management
  *       terminals build their lists from.</li>
  *   <li><b>Holding a slot as a disk.</b> {@link IPatternDisk} is the same questions as
@@ -106,8 +103,12 @@ public final class PatternDiskApi {
      * that shows this mod's disks: a pattern is written onto a disk behind the view, not onto the derived copy
      * the terminal reads. The write itself is the one {@link #insert} already performs, so no rule was
      * duplicated to open it.</p>
+     *
+     * <p>11 把"网络没有空白样板就拒绝取走"改成欠账：取走一张照样交出去，账记在盘上（{@link #debt}），
+     * 盘的上限随债缩小（{@link PatternDiskContents#effectiveCapacity()}）。虚拟样板的取走/写回/搬运收进
+     * {@link VirtualPatternAccess}，自建终端与适配设备共用同一份规则。</p>
      */
-    public static final int API_VERSION = 10;
+    public static final int API_VERSION = 12;
 
     /**
      * @param terminalInventory a host's terminal pattern inventory - what a host returns from
@@ -118,6 +119,38 @@ public final class PatternDiskApi {
     @Nullable
     public static IPatternDiskUploadTarget uploadTarget(@Nullable InternalInventory terminalInventory) {
         return terminalInventory instanceof IPatternDiskUploadTarget target ? target : null;
+    }
+
+    /**
+     * 判断这份终端库存是不是本模组的"可写盘"视图（空盘也算）。
+     *
+     * <p>终端侧要区分"这栏背后有盘、可以上传"与"这栏只是个普通样板栏"时问这一个方法，不要自己按类型猜。
+     * 空槽也回答 {@code true}——一格空的落点正是上传器要找的东西。</p>
+     */
+    public static boolean supportsTerminalUpload(@Nullable InternalInventory terminalInventory) {
+        return uploadTarget(terminalInventory) != null;
+    }
+
+    /**
+     * @return {@code terminalInventory} 的第 {@code slot} 行背后是不是盘。视图为上传留的那一格空行也算盘行
+     */
+    public static boolean isTerminalDiskRow(@Nullable InternalInventory terminalInventory, int slot) {
+        var target = uploadTarget(terminalInventory);
+        return target != null && target.isDiskRow(slot);
+    }
+
+    /**
+     * 把一张编码样板写进 {@code terminalInventory} 背后的第一张收得下它的盘。
+     *
+     * <p>这是 PR #7 那个"终端上传到盘"接口在新实现下的落地：与玩家手动写盘同一套规则（容量、类型锁、同结果
+     * 排重、扣空白/抵债），调用方不需要先找空行，也不需要知道盘在哪。没有可写视图时原样返回 {@code pattern}。</p>
+     *
+     * @return 没被收下的样板；{@link ItemStack#EMPTY} 表示已经落下
+     */
+    public static ItemStack uploadToTerminalDisks(@Nullable InternalInventory terminalInventory, ItemStack pattern,
+            boolean simulate) {
+        var target = uploadTarget(terminalInventory);
+        return target == null ? pattern : target.upload(pattern, simulate);
     }
 
     private static final Logger LOGGER = LoggerFactory.getLogger("ae2_pattern_disk.api");
@@ -149,6 +182,26 @@ public final class PatternDiskApi {
         }
         return disk.contents(stack);
     }
+
+    /**
+     * @return 这张盘欠 ME 网络的空白样板张数；不是样板盘、或没欠账时返回 0。见
+     *         {@link PatternDiskContents#debt()}
+     */
+    public static int debt(ItemStack stack) {
+        var contents = contents(stack);
+        return contents == null ? 0 : contents.debt();
+    }
+
+    /**
+     * 这张盘欠着账：它不能再被搬动、也不能被取出（欠账跟着盘走，盘一离开槽位就收不回来了）。
+     *
+     * <p>欠账的盘所在的容器同时会收回自己的存储接口：整栏不取不放，直到债结清。这一条比"只挡欠账那一格"
+     * 更狠，换来的是没有绕过的余地——绕过这一格没有额外收益，容器整体都动不了。</p>
+     */
+    public static boolean isIndebted(ItemStack stack) {
+        return debt(stack) > 0;
+    }
+
 
     /**
      * @return whether the disk would accept {@code pattern} right now. Room, the disk's locked type and
@@ -221,8 +274,11 @@ public final class PatternDiskApi {
             return false;
         }
         // Ask before writing: a network that cannot take the blank pattern back makes this fail with the
-        // pattern still in the caller's hands, rather than letting one evaporate.
-        if (sink != null && !sink.hasRoomForBlankPatterns(1)) {
+        // pattern still in the caller's hands, rather than letting one evaporate. A disk that owes blank
+        // patterns is exempt - its returned blank settles that debt instead of entering the network, so
+        // nothing has to fit anywhere.
+        int debtBefore = item.contents(disk).debt();
+        if (debtBefore <= 0 && sink != null && !sink.hasRoomForBlankPatterns(1)) {
             return false;
         }
         if (!item.canInsert(disk, pattern, level)) {
@@ -231,7 +287,10 @@ public final class PatternDiskApi {
         if (!item.tryInsert(disk, pattern, level)) {
             return false;
         }
-        if (sink != null && !sink.returnBlankPatterns(1)) {
+        if (debtBefore > 0) {
+            // 写盘省下的那张空白先抵这张盘的债：不生成物品，也不进网络。
+            PatternDiskComponents.write(disk, item.contents(disk).repayOne());
+        } else if (sink != null && !sink.returnBlankPatterns(1)) {
             // Best effort by design: whatever freed the pattern is already done and is not rolled back,
             // since the caller offers no fallback destination for it.
             LOGGER.warn("A blank pattern owed to the ME network could not be returned on a disk write; "
@@ -386,6 +445,16 @@ public final class PatternDiskApi {
     }
 
     /**
+     * 当前生效的外部上传策略；没人注册时是 {@link ExternalUploadPolicy#NONE}。
+     *
+     * <p>宿主用它回答一个问题：要不要给"找空行再写"的上传器留一格空行。策略为 {@code NONE} 时不留，
+     * 终端栏就是空栏。</p>
+     */
+    public static ExternalUploadPolicy uploadPolicy() {
+        return externalUploadPolicy();
+    }
+
+    /**
      * Every disk host currently on {@code grid}: the machines that implement {@link IPatternDiskHost}
      * themselves, plus whatever the registered {@link DiskHostCollector}s report - the latter being how a
      * machine from another mod gets listed without depending on this one.
@@ -449,7 +518,8 @@ public final class PatternDiskApi {
         for (int i = 0; i < inventory.size(); i++) {
             var contents = contents(inventory.getStackInSlot(i));
             if (contents != null) {
-                total += contents.capacity();
+                // 欠账占的是上限：宿主能装多少要按"还能装几张"报，不是标称容量。
+                total += contents.effectiveCapacity();
             }
         }
         return total;

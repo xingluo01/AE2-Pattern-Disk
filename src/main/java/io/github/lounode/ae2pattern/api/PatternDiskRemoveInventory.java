@@ -16,6 +16,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
+ * <p><b>Legacy：本模组没有任何宿主再交出这份视图</b>（{@code DiskHostSupport} 与批量装配室的终端栏已改为空栏），
+ * 保留仅为二进制兼容和外部自建宿主。它的抽取只判"网络有没有空白样板"，不认欠账、不做抵债——
+ * 新代码要取走盘上样板请走 {@link VirtualPatternAccess#take}。</p>
+ *
  * Writable {@link InternalInventory} view over the encoded patterns stored across all inserted pattern
  * disks, exposed to AE2 pattern access terminals (PAT) as the provider's terminal inventory.
  *
@@ -101,9 +105,12 @@ public class PatternDiskRemoveInventory implements IPatternDiskUploadTarget {
     private void rebuild() {
         var list = new ArrayList<DiskRef>();
         int freeCapacity = 0;
+        boolean emptyDiskSlot = false;
         for (int slot = 0; slot < diskInventory.size(); slot++) {
             var stack = diskInventory.getStackInSlot(slot);
             if (stack.isEmpty() || !(stack.getItem() instanceof IPatternDisk disk)) {
+                // 空槽也是容量：插一张盘就有位置，这台机器还没装满。
+                emptyDiskSlot |= stack.isEmpty();
                 continue;
             }
             var contents = disk.contents(stack);
@@ -116,16 +123,20 @@ public class PatternDiskRemoveInventory implements IPatternDiskUploadTarget {
             freeCapacity += Math.max(0, contents.capacity() - contents.used());
         }
         var stored = list.toArray(new DiskRef[0]);
-        if (PatternDiskApi.externalUploadPolicy().wantsFreeRow(levelSupplier != null, freeCapacity)) {
-            // One null row stands for "this provider has room". Every accessor below already answers "empty
-            // row" for a null ref, so the stored patterns stay at their flat indices and the free space
-            // simply follows them - no second kind of row, and no change to the take path that walks this
-            // array. A view without a level supplier is not a provider face an upload could land on, and
-            // keeps its old row count.
-            //
-            // One row rather than one per free slot: the caller that looks for a free row walks every row
-            // it is offered on paths that do not write, so 9 disks x 1024 slots would become thousands of
-            // slot probes per call. All it needs to learn is that a row is free.
+        // One trailing null row stands for "this provider still has room". It is not only for an uploader that
+        // scans for a free row: AE2's pattern access terminal decides whether a provider is *full* by looking for
+        // an empty row in this inventory (`PatternAccessTermMenu#isFull`), and draws one cell per row. A view that
+        // listed only the used rows was therefore reported as full from the first encoded pattern on - hidden
+        // outright in the "visible and not full" mode - and an empty provider showed no cell at all, unlike the
+        // nine empty rows an AE2 pattern provider always offers.
+        //
+        // One row rather than one per free slot: the caller that looks for a free row walks every row it is
+        // offered on paths that do not write, so 9 disks x 1024 slots would become thousands of slot probes per
+        // call. All it needs to learn is that a row is free. Every accessor below already answers "empty row" for
+        // a null ref, so the stored patterns stay at their flat indices and the free space simply follows them.
+        boolean hasRoom = freeCapacity > 0 || emptyDiskSlot;
+        if (hasRoom && (levelSupplier != null
+                || PatternDiskApi.externalUploadPolicy().wantsFreeRow(false, freeCapacity))) {
             refs = Arrays.copyOf(stored, stored.length + 1);
         } else {
             refs = stored;
@@ -315,22 +326,46 @@ public class PatternDiskRemoveInventory implements IPatternDiskUploadTarget {
     }
 
     private ItemStack getPatternAt(DiskRef ref) {
+        int index = resolvePatternIndex(ref);
+        if (index < 0) {
+            return ItemStack.EMPTY;
+        }
         var stack = diskInventory.getStackInSlot(ref.diskSlot);
         if (stack.isEmpty() || !(stack.getItem() instanceof IPatternDisk disk)) {
             return ItemStack.EMPTY;
         }
-        var patterns = disk.contents(stack).patterns();
-        if (ref.patternIndex >= patterns.size()) {
-            return ItemStack.EMPTY;
+        return disk.contents(stack).patterns().get(index);
+    }
+
+    /**
+     * 行 → 它在磁盘里的当前位置；找不到返回 -1。
+     *
+     * <p>下标还对得上时直接用它。开屏之后别处动过这张盘（编码终端写盘、管理终端取走、另一台终端取走）时，
+     * 后面的样板整体前移，行里的下标就指向邻居了——旧实现把整行判空，于是"看得见的一张样板，点了没反应、
+     * 也不扣账"。这里改成按内容把行找回来：内容还在、只是位置变了，就照新位置办。</p>
+     *
+     * <p>同一张盘里有<b>多张同款配方</b>时不猜（返回 -1）：猜错等于把玩家没点的那一张递出去，还按它的名字
+     * 扣一张空白样板。这种盘让行空着，重开终端会重新扫一份新布局。</p>
+     */
+    private int resolvePatternIndex(DiskRef ref) {
+        var stack = diskInventory.getStackInSlot(ref.diskSlot);
+        if (stack.isEmpty() || !(stack.getItem() instanceof IPatternDisk disk)) {
+            return -1;
         }
-        // The row is only what it was built for. Removing a recipe moves everything behind it up one, and this
-        // view's own removals shift its refs to follow; a removal from outside it - the pattern management screens
-        // take recipes out through the store - does not, and the row would then show, take, or charge for the
-        // neighbour the player never picked. A snapshot that no longer matches what sits there makes the row
-        // empty instead, which every caller already handles: nothing is displayed, nothing is handed out, and
-        // nothing is emptied. The next view a terminal opens is scanned fresh.
-        var current = patterns.get(ref.patternIndex);
-        return ItemStack.isSameItemSameComponents(current, ref.expected()) ? current : ItemStack.EMPTY;
+        var patterns = disk.contents(stack).patterns();
+        if (ref.patternIndex < patterns.size()
+                && ItemStack.isSameItemSameComponents(patterns.get(ref.patternIndex), ref.expected())) {
+            return ref.patternIndex;
+        }
+        int found = -1;
+        int matches = 0;
+        for (int i = 0; i < patterns.size(); i++) {
+            if (ItemStack.isSameItemSameComponents(patterns.get(i), ref.expected())) {
+                found = i;
+                matches++;
+            }
+        }
+        return matches == 1 ? found : -1;
     }
 
     private void setItemDirectImpl(DiskRef ref, ItemStack stack) {
@@ -348,6 +383,7 @@ public class PatternDiskRemoveInventory implements IPatternDiskUploadTarget {
             return;
         }
         if (blankPatternSink == null || !blankPatternSink.drawBlankPatterns(1)) {
+            LOGGER.info("[pat] 取走被拒：diskSlot={} idx={} 原因=扣空白失败", ref.diskSlot, ref.patternIndex);
             return;
         }
         // 缓存原样板供 swap 恢复，然后立即真删：磁盘内容移除（退行补位），视图行占位置空
@@ -381,7 +417,10 @@ public class PatternDiskRemoveInventory implements IPatternDiskUploadTarget {
         if (patternType == null) {
             return false;
         }
-        var restored = contents.insert(ref.patternIndex, removed.stack(), patternType);
+        // 插回的位置是"当时真正删掉的那个下标"，不是行里记的下标：行可能在开屏后漂移过，
+        // 而磁盘自那次删除以后再没动过（swap 的两步在同一动作里），原位置就是它。
+        int restoreAt = Math.min(removed.patternIndex(), contents.patterns().size());
+        var restored = contents.insert(restoreAt, removed.stack(), patternType);
         if (restored == null) {
             return false; // 恢复失败（满/类型异常）：保持已删状态，不强行写回
         }
@@ -392,7 +431,7 @@ public class PatternDiskRemoveInventory implements IPatternDiskUploadTarget {
         // from shifting itself.
         for (int i = 0; i < refs.length; i++) {
             DiskRef other = refs[i];
-            if (other != null && other.diskSlot == ref.diskSlot && other.patternIndex >= ref.patternIndex) {
+            if (other != null && other.diskSlot == ref.diskSlot && other.patternIndex >= restoreAt) {
                 // Same instance as before, for the reason given in reindexAfterRemoval: DiskRef equality and the
                 // lastRemoved lookup are built from it.
                 refs[i] = new DiskRef(ref.diskSlot, other.patternIndex + 1, other.expected());
@@ -447,21 +486,20 @@ public class PatternDiskRemoveInventory implements IPatternDiskUploadTarget {
     }
 
     private void removePatternAt(DiskRef ref) {
+        // 位置在动手前才定：扣空白那一步之间别处可能改过这张盘，用的还是"行指的那张样板"的当前下标。
+        // 找不到就是真被删了（或盘里有多张同款、无法判断是哪一张），此时不动磁盘、也不该有扣账。
+        int index = resolvePatternIndex(ref);
+        if (index < 0) {
+            LOGGER.info("[pat] 取走被拒：diskSlot={} idx={} 原因=样板已不在该盘", ref.diskSlot, ref.patternIndex);
+            return;
+        }
         var stack = diskInventory.getStackInSlot(ref.diskSlot);
         if (stack.isEmpty() || !(stack.getItem() instanceof IPatternDisk disk)) {
             return;
         }
         var contents = disk.contents(stack);
-        if (ref.patternIndex >= contents.patterns().size()) {
-            return; // 越界保护：外部已改动该盘布局
-        }
-        var original = contents.patterns().get(ref.patternIndex).copy();
-        // Checked again here even though every caller just did: the blank this removal costs is drawn in between,
-        // and a disk that moved under that call would otherwise have an entry deleted from the wrong address.
-        if (!ItemStack.isSameItemSameComponents(contents.patterns().get(ref.patternIndex), ref.expected())) {
-            return;
-        }
-        var next = contents.remove(ref.patternIndex);
+        var original = contents.patterns().get(index).copy();
+        var next = contents.remove(index);
         PatternDiskComponents.write(stack, next);
         diskInventory.setItemDirect(ref.diskSlot, stack);
         // 本行置空（占位），保持 PAT 会话内行数冻结：AE2 PAT 固定每个打开会话的行数，refs 收缩
@@ -472,11 +510,11 @@ public class PatternDiskRemoveInventory implements IPatternDiskUploadTarget {
         // recipe. Leaving the rows alone made them show - and extract - something other than the recipe the
         // row was built for, which is the worst possible failure here: the row the player sees is not the
         // row the delete lands on.
-        reindexAfterRemoval(ref.diskSlot, ref.patternIndex);
+        reindexAfterRemoval(ref.diskSlot, index);
         if (flat >= 0) {
             // 记录原样板与原位置，供 AE2 swap 恢复原位插回。真实取走（无恢复写回到达）时该记录
             // 是仅占内存的无害残留，rebuild（新建视图）时统一清理。
-            lastRemoved.put(ref, new RemovedRow(original, flat));
+            lastRemoved.put(ref, new RemovedRow(original, flat, index));
         }
         onChange.run();
     }
@@ -550,8 +588,12 @@ public class PatternDiskRemoveInventory implements IPatternDiskUploadTarget {
             if (index != 0) {
                 return ItemStack.EMPTY;
             }
-            // 取走路径预检：网络无空白样板时，不发物（PAT 服务端 setCarried 到空栈后自然短路）
+            // 取走路径预检：网络无空白样板时，不发物（PAT 服务端 setCarried 到空栈后自然短路）。
+            // 这一步不能省：PAT 的取货是"先读后清"两步，去掉预检就会先把样板递到玩家手上、再在扣账
+            // 失败时把磁盘留着——那是白拿一张的口子。静默拦会让玩家以为点了没反应，所以留一行日志。
             if (blankPatternSink == null || !blankPatternSink.hasBlankPatterns(1)) {
+                LOGGER.info("[pat] 取走被拒：diskSlot={} idx={} 原因=网络无空白样板",
+                        ref.diskSlot, ref.patternIndex);
                 return ItemStack.EMPTY;
             }
             // 返回副本，防止调用方 mutate 磁盘内容活引用。
@@ -580,7 +622,7 @@ public class PatternDiskRemoveInventory implements IPatternDiskUploadTarget {
         }
     }
 
-    private record RemovedRow(ItemStack stack, int flatIndex) {
+    private record RemovedRow(ItemStack stack, int flatIndex, int patternIndex) {
     }
 
     private record DiskRef(int diskSlot, int patternIndex, ItemStack expected) {

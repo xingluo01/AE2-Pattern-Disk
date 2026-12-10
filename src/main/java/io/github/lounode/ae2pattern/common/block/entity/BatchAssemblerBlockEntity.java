@@ -550,7 +550,9 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
 
     @Override
     public InternalInventory getTerminalPatternInventory() {
-        return terminalView.view();
+        // 收窄入口（与 DiskHostSupport 同一条）：磁盘上的虚拟样板只允许本模组的管理终端碰。
+        // 样板访问终端拿到空栏，看不见也取不走——取货是"先读后清"两步，读得到就守不住。
+        return InternalInventory.empty();
     }
 
     @Override

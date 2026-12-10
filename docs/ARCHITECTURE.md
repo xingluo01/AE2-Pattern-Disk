@@ -196,6 +196,15 @@
 
 **退还按「真的取走了几份」记账**，不按「打算清掉什么」：`PatternDock#takeEncoded()` 清空编码槽后回读那一格，只有回读为空才算清空发生了（槽被禁用、被别处改回、调用方拿着旧快照时，`AppEngSlot#set` 会静默不写）。少这一道复核，写盘与上传两条路每点一次就能刷出一张凭空多出来的空白样板。
 
+**欠账（2026-12）**：网络里连一张空白样板都拿不出时，取走不再被拒绝，而是把这一张记成**盘上的一笔债**
+（`PatternDiskContents#debt`，跟着盘走，盘销毁即销账）。债只占这张盘的上限：`effectiveCapacity() = max(1, capacity - debt)`，
+债越多能装的越少，但永远留一张——留这一张是为了"写一张样板进来抵债"这条路不被自己的上限堵死。结清有两条：
+
+- 写盘时省下的那张空白优先抵债（`PatternDiskApi#writeAndCharge` 里，抵债不生成物品、也不占网络存储）；
+- 盘所在的机器每秒从网络补扣一张（`DiskHostSupport#settleDebt`，由供应器方块实体的服务端 tick 驱动；面板形态没有 tick，只能靠上一条）。
+
+取走本身的闸口在自建终端里（见 §4.2）：网络与终端槽都拿不出空白样板时直接拒绝，欠账只在"闸口说拿得出、真扣的时候没了"这种竞态下兜底。
+
 ---
 
 ## 3. 设备逐个说
@@ -261,9 +270,38 @@
 
 ### 4.2 取一张样板出磁盘
 
-取件要先欠后还：先向网络借一张空白样板，再动磁盘。借不到就拒绝取件（`api/BlankPatternSink`）。AE2 样板访问终端的"交换"协议会先清空行、再在放不下时把原样板写回，本模组把这套当成"取出 + 还原"处理。
+**虚拟样板只允许自建终端碰（2026-12 收窄）。** 带磁盘的宿主（`DiskHostSupport`，以及批处理装配室）对外返回的
+`getTerminalPatternInventory()` 一律是**空栏**：样板访问终端这类没适配过的设备既看不见这些盘上的样板，也取不走。
+原因是取货在那边是"先读后清"两步——读得到就守不住（读出去之后再清，扣账失败时盘还原封不动，等于白拿一张），
+而这条链上还有交换恢复、整行拖动等一圈边角。收窄之后 `api/PatternDiskRemoveInventory.java` 只对内部还留着，
+从 PAT 那条路已经不可达；`PatternDiskApi#uploadTarget` 也就取不到它了（终端上传到盘这条口子随之停用）。
 
-`api/PatternDiskRemoveInventory.java`（588 行）就是这层可写视图。它有一个已知限制：终端按住空格拖整片区域时，那条循环读到的每个行都是副本，于是会在不收费的情况下白送副本、还把被操作的那一行真的取出来——修它要换掉菜单里的那段循环，在此之前"一行一行取"是唯一划得来的路。
+取走的唯一入口是自建终端的 `common/menu/pattern/PatternDiskTransfer.java`，口径三条：
+
+1. **闸口**：网络与终端空白样板槽都拿不出这一张就当场拒绝（提示 + `[encoding]` 日志），不记账、不动盘。
+2. **记账**：拿得出就先扣（槽优先、网络兜底，见 §2.4）。真扣失败（竞态）时才把这一张记成这张盘的债——
+   欠账是兜底，不是"可以白拿"的许可。
+3. **锁**：`PatternDiskApi#isIndebted` 的盘不许被取出整张。更狠的一条是**容器级收回存储接口**：只要磁盘栏里
+   有一张欠着账，`DiskHostSupport.GuardedDiskInventory` 的 `extractItem` 与 `insertItem` 全拒——整栏不取不放，
+   菜单、Shift 快移、漏斗与管道一并覆盖，内部路径（结清抵债、写档读档）走 `setItemDirect` 不受影响。
+
+**适配设备走的门是 `api/VirtualPatternAccess.java`**：`patterns` / `take` / `write` / `move` 四个方法，扣账、抵债、
+"盘间搬运不记账"的规则都在这里，自建终端的取走也调它——规则只有一份。适配设备不再自己读写
+`DISK_CONTENTS` 组件；未适配的设备连盘上的样板都看不到（见本节开头）。
+
+**对外上传的兼容口**：`DiskHostSupport#getTerminalPatternInventory()` 交出的不是盘上的样板，而是一格**恒空**的
+上传落点（`UploadRow`）：读不到、取不走，只接写，写进来就按 `VirtualPatternAccess#write` 落到第一张收得下它的盘上。
+它的开关是 `PatternDiskApi#uploadPolicy()`——扩展模组（EAE+ 的"找空行再写"）在场时才广告这一格，否则整栏大小为 0。
+这样未适配终端既看不到虚拟样板，靠行扫描上传的设备又不会断。
+
+对着同一格还有一套**显式接口**（PR #7 那三条，落地在新视图上）：`supportsTerminalUpload(inv)` 问"这栏能不能写盘"、
+`isTerminalDiskRow(inv, slot)` 问"这一行背后是不是盘"、`uploadToTerminalDisks(inv, pattern, simulate)` 直接写盘；
+已经握着视图的调用方走这一套，不必先找空行。`PatternDiskApi#uploadTarget(inv)` 现在返回的就是这格落点。
+
+**防护缺口与兜底**：左键挖掘、扳手潜行拆除由 `common/logic/DebitedDiskGuard.java` 取消（方块与面板部件都认），
+爆炸时把这一格从 `ExplosionEvent.Detonate` 的波及列表里摘掉。真被绕过去（别的模组直接写槽、命令）时不再留副本：
+盘离开容器，账跟着盘走，容器不再有可取的存储接口，绕过去也没有别的出口。活塞推动与命令覆盖不拦——防护的目标是
+让正常玩法没有赚头，不是防作弊。
 
 ### 4.3 磁盘清单同步
 

@@ -16,10 +16,11 @@ import appeng.api.inventories.InternalInventory;
  * ME network, and a view whose network cannot take one refuses the write instead of losing it. A view built
  * without a network ({@code blankPatternSink} is {@code null}) writes without accounting.</p>
  *
- * <p><b>Not gated by {@link ExternalUploadPolicy}.</b> That policy governs the row-scan write this mod's own
- * provider view offers an uploader, which is {@link PatternDiskRemoveInventory#insertItem}. This door is for
- * a caller that already holds the view and asks to write, and answers whether or not an integration installed
- * a policy - see {@link PatternDiskApi#uploadTarget(InternalInventory)}.</p>
+ * <p><b>Not gated by {@link ExternalUploadPolicy}.</b> That policy governs whether a provider view advertises the
+ * free row a row-scan uploader looks for; this door is for a caller that already holds the view and asks to
+ * write, and answers whether or not an integration installed a policy - see
+ * {@link PatternDiskApi#uploadTarget(InternalInventory)}. This mod's own views implement it on the one row they
+ * advertise ({@code DiskHostSupport.UploadRow}), so both doors exist without duplicating the write rules.</p>
  *
  * <p>Do not implement this interface. It is the shape of this mod's own views; implementing it in another mod
  * attaches no disk to anything.</p>

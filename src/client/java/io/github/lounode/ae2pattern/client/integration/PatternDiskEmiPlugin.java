@@ -19,6 +19,8 @@ import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 
 import io.github.lounode.ae2pattern.client.gui.AbstractPatternDiskTermScreen;
+import io.github.lounode.ae2pattern.client.gui.CellManagementTermScreen;
+import io.github.lounode.ae2pattern.client.integration.ae2wtlib.CellManagementWirelessTermScreen;
 import io.github.lounode.ae2pattern.common.menu.cell.CellManagementTermMenu;
 import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskEncodingTermMenu;
 import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskManagementTermMenu;
@@ -34,9 +36,9 @@ import io.github.lounode.ae2pattern.integration.ae2wtlib.PatternDiskWirelessMana
  * 从 EMI 的物品索引 / 收藏列表拖物品到标记分区走的就是这一条。JEI 那条在
  * {@link JeiEncodingGhostHandler} 里，两边规则一致：拖放目标都取当前活动着的假槽，能不能收由槽自己回答。</p>
  *
- * <p><b>EMI 与 JEI 的一处机制差异</b>：JEI 查处理器会回溯父类，EMI 的拖放表按<b>精确类</b>查；所以这里用通用
- * 登记一次覆盖全部屏，再在 handler 里按基类收窄——逐类登记的话，以后每加一个终端屏都要回来补一条，漏了不报错、
- * 只表现为那一个屏拖不动。</p>
+ * <p><b>EMI 与 JEI 的一处机制差异</b>：JEI 查处理器会回溯父类，EMI 的拖放表按<b>精确类</b>查；所以每个需要拖放的
+ * 屏都得单独登记一条——漏了不报错，只表现为那一个屏拖不动。不要为了省这几行改回通用登记：通用登记会把这些
+ * 容器屏专用的处理器也塞给 RecipeScreen，而那正是 issue #5 的崩溃来源。</p>
  */
 @EmiEntrypoint
 public class PatternDiskEmiPlugin implements EmiPlugin {
@@ -57,8 +59,18 @@ public class PatternDiskEmiPlugin implements EmiPlugin {
                 (StandardRecipeHandler) new DiskEncodePatternHandler(PatternDiskWirelessManagementTermMenu.class));
 
         // 元件管理终端的标记区（元件分区）：拖进来的物品设成那一格的标记。
-        registry.addGenericDragDropHandler((EmiDragDropHandler) new EmiDragDropHandler.SlotBased<>(
-                PatternDiskEmiPlugin::markerSlots, PatternDiskEmiPlugin::dropIntoMarker));
+        //
+        // 这里必须按屏登记，不能再用 addGenericDragDropHandler：通用表对**所有**屏生效，包括 EMI 自己的
+        // RecipeScreen，而 SlotBased/BoundsBased 的 render 会把屏当成 AbstractContainerScreen 用，
+        // 于是"在配方界面里拖动"就抛 ClassCastException（issue #5）。按类登记走 EMI 的精确类表，
+        // 只有这两个屏会被问，配方屏不再进来。
+        registry.addDragDropHandler(CellManagementTermScreen.class,
+                new EmiDragDropHandler.SlotBased<CellManagementTermScreen>(
+                        PatternDiskEmiPlugin::markerSlots, PatternDiskEmiPlugin::dropIntoMarker));
+        // 无线版是 CellManagementTermScreen 的子类，EMI 的拖放表按精确类查，所以必须单独登记一条。
+        registry.addDragDropHandler(CellManagementWirelessTermScreen.class,
+                new EmiDragDropHandler.SlotBased<CellManagementWirelessTermScreen>(
+                        PatternDiskEmiPlugin::markerSlots, PatternDiskEmiPlugin::dropIntoMarker));
     }
 
     /** 拖放目标：当前活动的那些假槽（标记区的每一格都是一个 {@code FakeSlot}）。 */

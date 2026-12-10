@@ -19,6 +19,7 @@ import appeng.api.networking.security.IActionHost;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 
+import io.github.lounode.ae2pattern.api.IPatternDisk;
 import io.github.lounode.ae2pattern.api.PatternDiskApi;
 import io.github.lounode.ae2pattern.api.PatternDiskTerminalView;
 
@@ -69,8 +70,13 @@ public final class DiskHostSupport implements InternalInventoryHost {
      * 所以这里只能存一个「到用的时候再问」的入口，构造期不调用。
      */
     private final Supplier<? extends PatternsFromDisks> logicSupplier;
-    private final AppEngInternalInventory diskInventory;
+    private final GuardedDiskInventory diskInventory;
     private final PatternDiskTerminalView terminalView;
+    /**
+     * 给"找空行再写"的外部上传器留的那一格。格子恒空（读不到任何虚拟样板），只接写，写进去就落到盘上。
+     * 没人注册上传策略时大小为 0，等于没有这栏。
+     */
+    private final UploadRow uploadRow = new UploadRow();
 
     /**
      * 批处理中为真：这段时间内磁盘栏的逐槽通知不重建样板列表、也不让宿主落盘，由批处理入口在末尾统一重建一次。
@@ -95,7 +101,7 @@ public final class DiskHostSupport implements InternalInventoryHost {
     public DiskHostSupport(Host host, Supplier<? extends PatternsFromDisks> logicSupplier, int diskSlots) {
         this.host = host;
         this.logicSupplier = logicSupplier;
-        this.diskInventory = new AppEngInternalInventory(this, diskSlots);
+        this.diskInventory = new GuardedDiskInventory(diskSlots);
         // 终端视图缓存的原因见 PatternDiskTerminalView：已打开的样板访问终端会一直用它开屏时拿到的实例（行数冻结），
         // 所以磁盘一变就作废，下一次打开重建。
         this.terminalView = PatternDiskApi.terminalView(diskInventory,
@@ -110,9 +116,16 @@ public final class DiskHostSupport implements InternalInventoryHost {
         return diskInventory;
     }
 
-    /** @return 样板访问终端读的那份视图：磁盘上的样板展开成行，写入落回磁盘 */
+    /**
+     * 样板访问终端读的那份视图。
+     *
+     * <p><b>虚拟样板不进任何外来终端。</b>这里交出去的不是盘上的样板，而是一格"上传落点"：格子永远是空的
+     * （读不到任何虚拟样板，也取不走），只接写，写进来就落到盘上、照常扣空白样板或抵债。它的存在只为
+     * 一类客人：靠"先找一个空行、再往里写"完成上传的外部设备（EAE+ 的供应器侧上传就是这条）。没人注册
+     * 上传策略时 {@link UploadRow#size()} 为 0，整栏是空的，等于彻底不露面。</p>
+     */
     public InternalInventory getTerminalPatternInventory() {
-        return terminalView.view();
+        return uploadRow;
     }
 
     // ---- 刷新 ----------------------------------------------------------------
@@ -222,6 +235,75 @@ public final class DiskHostSupport implements InternalInventoryHost {
         return host.isClientSide();
     }
 
+    // ---- 欠账 ----------------------------------------------------------------
+
+    /**
+     * 磁盘栏里有没有欠着空白样板的盘。
+     *
+     * <p>有就收回整栏的存储接口：{@link GuardedDiskInventory} 不取不放。债挂在盘上，盘一离开槽位就再也找不回来，
+     * 所以拦住的最小单位不是"那一格"，而是这台容器——留一格能拿，就等于留了一条"把债搬走"的路。</p>
+     */
+    public boolean isIndebted() {
+        for (int slot = 0; slot < diskInventory.size(); slot++) {
+            if (PatternDiskApi.isIndebted(diskInventory.getStackInSlot(slot))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return 全盘加起来还能再装几张样板（欠账已经从各盘的上限里扣掉） */
+    public int freeCapacity() {
+        int free = 0;
+        for (int slot = 0; slot < diskInventory.size(); slot++) {
+            var contents = PatternDiskApi.contents(diskInventory.getStackInSlot(slot));
+            if (contents != null) {
+                free += contents.effectiveCapacity() - contents.patterns().size();
+            }
+        }
+        return Math.max(0, free);
+    }
+
+    /**
+     * 从网络补扣欠账：槽里每张欠着空白样板的盘，还一张。返回这次一共结清了几张。
+     *
+     * <p>这是债唯一的"自然消失"途径，由宿主按秒调用（见供应器方块实体的服务端 tick）。网络里没有空白样板时
+     * 什么都不做，债继续挂在那张盘上、继续占它的上限。</p>
+     *
+     * <p>只读镜像也照样结账：镜像留着就是为了让账不跟着被抽走的盘跑掉。</p>
+     */
+    public int settleDebt() {
+        int settled = 0;
+        for (int slot = 0; slot < diskInventory.size(); slot++) {
+            var stack = diskInventory.getStackInSlot(slot);
+            if (stack.isEmpty() || !(stack.getItem() instanceof IPatternDisk disk)) {
+                continue;
+            }
+            var contents = disk.contents(stack);
+            if (contents.debt() <= 0) {
+                continue;
+            }
+            // 一张一张走：网络只收得下一部分时，结清多少算多少。
+            var before = contents;
+            while (contents.debt() > 0) {
+                if (!terminalView.drawBlankPatterns(1)) {
+                    break;
+                }
+                contents = contents.repayOne();
+                settled++;
+            }
+            if (contents == before) {
+                // 一张都没扣到：盘一个字节都不动。以前这里是照写不误，结果是"欠着账、网络又没空白"的机器
+                // 每秒重写一次磁盘栏 → 每秒一次全量重建 + 落盘，账面没变、开销一直在。
+                continue;
+            }
+            var updated = stack.copy();
+            updated.set(io.github.lounode.ae2pattern.AEPatternRegistries.DISK_CONTENTS.get(), contents);
+            diskInventory.setItemDirect(slot, updated);
+        }
+        return settled;
+    }
+
     // ---- 内部 ------------------------------------------------------------------
 
     private @Nullable PatternsFromDisks logic() {
@@ -232,5 +314,123 @@ public final class DiskHostSupport implements InternalInventoryHost {
     private void onTerminalChanged() {
         refreshFromDisks();
         host.saveChanges();
+    }
+
+    /**
+     * 磁盘栏：挡住欠账盘的抽取，并在抽取绕过这里、直接把槽清空时留一份只读镜像。
+     *
+     * <p>为什么挡在这一层：槽位的 {@code mayPickup}/{@code remove}、漏斗与管道的能力都落到
+     * {@code extractItem}，一处就覆盖了菜单、Shift 快移和自动化。挡不住的情形（别的模组直接写槽、命令清空）
+     * 走 {@link #setItemDirect}：盘已经离开，就把它的只读副本留在原槽，机器继续按原来的样板合成，账也仍然
+     * 挂在这一格上，不会被带着盘一起搬走。</p>
+     */
+    private final class GuardedDiskInventory extends AppEngInternalInventory {
+
+        private GuardedDiskInventory(int slots) {
+            super(DiskHostSupport.this, slots);
+        }
+
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            // 欠账的容器整栏不取。挡在这一层是因为槽位的 mayPickup/remove、Shift 快移、漏斗与管道最终都落到
+            // 这个方法；内部路径（结清抵债、写档读档）走 setItemDirect，不受影响。
+            if (isIndebted()) {
+                return ItemStack.EMPTY;
+            }
+            return super.extractItem(slot, amount, simulate);
+        }
+
+        @Override
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            // 同理，欠账的容器也不收：换盘、塞备用盘这些动作等债结清再说。
+            if (isIndebted()) {
+                return stack;
+            }
+            return super.insertItem(slot, stack, simulate);
+        }
+    }
+
+    /**
+     * 样板访问终端能看到的那一栏：0 或 1 格，且那一格永远是空的。
+     *
+     * <p>为什么只给空行：外部上传器（EAE+）的工作方式是"在供应器的样板栏里找一个空行，把编好的样板写进去"。
+     * 给它一个空行，它就照常工作；而空行不携带任何盘上样板，读不到、取不走，所以"虚拟样板不对外显示"这条
+     * 没有被破。广告与否由 {@link PatternDiskApi#uploadPolicy()} 决定，没人注册上传器时这一栏大小为 0。</p>
+     */
+    private final class UploadRow implements io.github.lounode.ae2pattern.api.IPatternDiskUploadTarget {
+
+        private static final int THE_ROW = 0;
+
+        @Override
+        public int size() {
+            return advertisesRow() ? 1 : 0;
+        }
+
+        @Override
+        public ItemStack getStackInSlot(int slot) {
+            // 恒空：这一格是落点，不是盘上样板的窗口。
+            return ItemStack.EMPTY;
+        }
+
+        @Override
+        public void setItemDirect(int slot, ItemStack stack) {
+            // 样板访问终端的换手（curried click）走这条路：写进来就照常落到盘上，写空则什么都不做。
+            if (stack != null && !stack.isEmpty()) {
+                insertItem(slot, stack, false);
+            }
+        }
+
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            return ItemStack.EMPTY;
+        }
+
+        @Override
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            return land(stack, simulate) ? ItemStack.EMPTY : stack;
+        }
+
+        @Override
+        public ItemStack upload(ItemStack pattern, boolean simulate) {
+            return land(pattern, simulate) ? ItemStack.EMPTY : pattern;
+        }
+
+        @Override
+        public boolean isDiskRow(int slot) {
+            return slot == THE_ROW && advertisesRow();
+        }
+    }
+
+    private boolean advertisesRow() {
+        return PatternDiskApi.uploadPolicy().wantsFreeRow(host.getLevel() != null, freeCapacity());
+    }
+
+    /**
+     * 把外部上传器写来的样板落到第一张收得下它的盘上。
+     *
+     * @return 是否已经落下（{@code simulate} 时只回答"能不能落下"，不动盘）
+     */
+    private boolean land(ItemStack pattern, boolean simulate) {
+        var level = host.getLevel();
+        if (level == null || pattern == null || pattern.isEmpty() || pattern.getCount() != 1) {
+            return false;
+        }
+        for (int slot = 0; slot < diskInventory.size(); slot++) {
+            var stack = diskInventory.getStackInSlot(slot);
+            if (!(stack.getItem() instanceof IPatternDisk) || !PatternDiskApi.canAccept(stack.copy(), pattern, level)) {
+                continue;
+            }
+            if (simulate) {
+                return true;
+            }
+            var updated = stack.copy();
+            // 扣账/抵债走同一个 API：写盘省下的空白先抵这张盘自己的债，剩下的才向网络要。
+            if (io.github.lounode.ae2pattern.api.VirtualPatternAccess.write(updated, pattern, level,
+                    terminalView) == ItemStack.EMPTY) {
+                diskInventory.setItemDirect(slot, updated);
+                return true;
+            }
+        }
+        return false;
     }
 }
