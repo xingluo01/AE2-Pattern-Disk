@@ -145,11 +145,10 @@ final class PatternDiskTransfer {
             if (request.target == ExtractTarget.ENCODED_SLOT || !hasRoomFor(request.target)) {
                 return;
             }
-            // 欠着账的盘不能离开槽位：债跟着盘走，盘一出去这格就收不回来了。
+            // 欠着账的盘不能离开槽位：债跟着盘走，盘一出去这格就收不回来了。拒绝不带提示，锁本身说明问题。
             if (PatternDiskApi.isIndebted(stack)) {
                 LOGGER.info("[encoding] 取出整张磁盘被拒：diskSlot={} 欠 {} 张空白样板",
                         ref.slot(), PatternDiskApi.debt(stack));
-                menu.tell("gui.ae2_pattern_disk.encoding_terminal.disk_locked", stack.getHoverName());
                 return;
             }
             inv.setItemDirect(ref.slot(), ItemStack.EMPTY);

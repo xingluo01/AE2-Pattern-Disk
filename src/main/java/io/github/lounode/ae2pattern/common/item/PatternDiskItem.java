@@ -253,11 +253,8 @@ public class PatternDiskItem extends Item implements IPatternDisk {
         tooltip.add(Component.translatable("ae2_pattern_disk.tooltip.capacity", contents.used(),
                 contents.effectiveCapacity())
                 .withStyle(ChatFormatting.GRAY));
-        if (contents.debt() > 0) {
-            // 债占的是上限：说清楚欠几张、上限因此缩到多少，玩家才知道"写一张样板进来"能把它还掉。
-            tooltip.add(Component.translatable("ae2_pattern_disk.tooltip.debt", contents.debt(),
-                    contents.capacity()).withStyle(ChatFormatting.RED));
-        }
+        // 欠账不另挂一行字：上限那一行已经按有效容量报（{@code effectiveCapacity}），玩家看到的就是缩水后的
+        // 数字；能不能取出由容器守，不靠提示说明。
         if (contents.isTyped()) {
             tooltip.add(Component.translatable("ae2_pattern_disk.tooltip.type", typeName(contents.type()))
                     .withStyle(ChatFormatting.GRAY));

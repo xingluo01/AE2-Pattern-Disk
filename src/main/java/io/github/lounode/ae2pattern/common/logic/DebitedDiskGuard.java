@@ -1,7 +1,6 @@
 package io.github.lounode.ae2pattern.common.logic;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.LevelAccessor;
@@ -38,22 +37,19 @@ import io.github.lounode.ae2pattern.api.PatternDiskApi;
 @EventBusSubscriber(modid = AE2PatternDisk.MOD_ID)
 public final class DebitedDiskGuard {
 
-    private static final Component LOCKED = Component.translatable("gui.ae2_pattern_disk.disk_locked_break");
-
     private DebitedDiskGuard() {
     }
 
-    /** 左键挖掘（含创造模式）：这一格里有欠账的盘就不许挖。 */
+    /** 左键挖掘（含创造模式）：这一格里有欠账的盘就不许挖。不弹提示——挖不动本身就是回执。 */
     @SubscribeEvent
     public static void onBreak(BlockEvent.BreakEvent event) {
         if (!holdsLockedDisk(event.getLevel(), event.getPos(), null)) {
             return;
         }
         event.setCanceled(true);
-        event.getPlayer().displayClientMessage(LOCKED, true);
     }
 
-    /** 扳手潜行右键拆除：方块与线缆上的面板部件都走这里。 */
+    /** 扳手潜行右键拆除：方块与线缆上的面板部件都走这里。同样不弹提示。 */
     @SubscribeEvent
     public static void onWrench(PlayerInteractEvent.RightClickBlock event) {
         var player = event.getEntity();
@@ -66,7 +62,6 @@ public final class DebitedDiskGuard {
         }
         event.setCanceled(true);
         event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
-        player.displayClientMessage(LOCKED, true);
     }
 
     /** 爆炸：把这一格从波及列表里摘掉（爆炸抗性之外的第二道）。 */
