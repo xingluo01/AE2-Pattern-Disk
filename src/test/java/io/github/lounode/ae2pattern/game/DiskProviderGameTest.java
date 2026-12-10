@@ -37,7 +37,7 @@ import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
  * </p>
  *
  * <p>
- * 跑法：{@code ./gradlew runGameTestServer}（运行配置见 {@code build.gradle} 的 {@code gameTestServer}，
+ * 跑法：{@code ./gradlew runGameTestServer -PnoNeoEcoPrototype}（运行配置见 {@code build.gradle} 的 {@code gameTestServer}，
  * 源集就是 {@code src/test}，不会进发布 jar）。模板 {@code empty} 由
  * {@code src/test/resources/data/ae2_pattern_disk/structure/empty.nbt} 提供：GameTest 不会自动造空模板，缺这个
  * 110 字节的空结构会在开测前就抛 {@code Missing test structure}（模板按「holder 命名空间:模板名」解析）。

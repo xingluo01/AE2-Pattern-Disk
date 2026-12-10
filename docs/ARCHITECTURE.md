@@ -25,7 +25,7 @@
 | `client` | `src/client/java` | 只在客户端加载。`build.gradle` 刻意把它与 main 分开，让公共代码无法误引客户端类——这不是洁癖，是编译期防线 |
 | `main/templates` | `src/main/templates` | `neoforge.mods.toml` 模板，构建期展开 |
 | `generated` | `src/generated/resources` | 数据生成的输出目录（`build.gradle` 已把 `--output` 指向它并接进 main 资源）。当前为空——没跑过 datagen |
-| `test` | `src/test/java` | 元件表快照、差量包与占用统计缓存的 JUnit 回归测试，以及磁盘宿主的契约测试（终端样板栏的覆写锚点、存档键字面量）；界面交互与时序另需实机验证 |
+| `test` | `src/test/java` | 元件表快照、差量包与占用统计缓存的 JUnit 回归测试，以及磁盘宿主的契约测试（终端样板栏的覆写锚点、存档键字面量）；三套 GameTest（供应器、谐振、欠账守卫）用 `./gradlew runGameTestServer -PnoNeoEcoPrototype` 跑（原型件的类在 GameTest 服务端缺失）；界面交互与时序另需实机验证 |
 
 模块信息写在 `src/main/templates/META-INF/neoforge.mods.toml`，不要直接改构建产物。
 

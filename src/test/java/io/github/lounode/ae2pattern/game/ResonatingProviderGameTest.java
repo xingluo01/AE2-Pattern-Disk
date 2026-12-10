@@ -15,6 +15,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -28,6 +29,7 @@ import io.github.lounode.ae2pattern.AE2PatternDisk;
 import io.github.lounode.ae2pattern.AEPatternRegistries;
 import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
 import io.github.lounode.ae2pattern.common.logic.ProviderExtractionMode;
+import io.github.lounode.ae2pattern.integration.ae2cs.AecsSoftDep;
 import io.github.lounode.ae2pattern.integration.ae2cs.resonating.ResonatingPatternDiskProviderBlockEntity;
 import io.github.lounode.ae2pattern.integration.ae2cs.resonating.ResonatingPatternDiskProviderRegistrations;
 
@@ -35,8 +37,8 @@ import io.github.lounode.ae2pattern.integration.ae2cs.resonating.ResonatingPatte
  * 谐振样板磁盘供应器的运行时断言：注册、实例化、磁盘镜像、绑定目标的拆装往返与镜像只读。
  *
  * <p>
- * 这台设备的类在 AECS 缺席时不会被加载，所以每条用例先读 {@code isRegistered()}；不满足时直接放行，
- * 让没有装 AECS 的测试环境也能跑完。装了 AECS 1.2.1+ 的开发环境会真正走一遍设备路径。
+ * 这台设备的类在 AECS 缺席时不会被加载，所以每条用例先过 {@link #deviceRegistered}：没装 AECS 就放行，
+ * 装了却没注册成则判红——不然联动一断，这套会静默变绿，和真通过长得一模一样。
  * </p>
  */
 @GameTestHolder(AE2PatternDisk.MOD_ID)
@@ -47,8 +49,7 @@ public final class ResonatingProviderGameTest {
 
     @GameTest(template = "empty")
     public static void registeredAndInstantiated(GameTestHelper h) {
-        if (!ResonatingPatternDiskProviderRegistrations.isRegistered()) {
-            h.succeed();
+        if (!deviceRegistered(h)) {
             return;
         }
 
@@ -73,8 +74,7 @@ public final class ResonatingProviderGameTest {
 
     @GameTest(template = "empty")
     public static void diskPatternIsMirrored(GameTestHelper h) {
-        if (!ResonatingPatternDiskProviderRegistrations.isRegistered()) {
-            h.succeed();
+        if (!deviceRegistered(h)) {
             return;
         }
 
@@ -99,8 +99,7 @@ public final class ResonatingProviderGameTest {
 
     @GameTest(template = "empty")
     public static void defaultTargetSurvivesBlockDrops(GameTestHelper h) {
-        if (!ResonatingPatternDiskProviderRegistrations.isRegistered()) {
-            h.succeed();
+        if (!deviceRegistered(h)) {
             return;
         }
 
@@ -129,8 +128,7 @@ public final class ResonatingProviderGameTest {
 
     @GameTest(template = "empty")
     public static void defaultTargetReadBackFromPlacedItem(GameTestHelper h) {
-        if (!ResonatingPatternDiskProviderRegistrations.isRegistered()) {
-            h.succeed();
+        if (!deviceRegistered(h)) {
             return;
         }
 
@@ -156,8 +154,7 @@ public final class ResonatingProviderGameTest {
 
     @GameTest(template = "empty")
     public static void extractionModeSurvivesSaveLoad(GameTestHelper h) {
-        if (!ResonatingPatternDiskProviderRegistrations.isRegistered()) {
-            h.succeed();
+        if (!deviceRegistered(h)) {
             return;
         }
 
@@ -175,5 +172,26 @@ public final class ResonatingProviderGameTest {
         h.assertTrue(provider.getResonatingLogic().getExtractionMode() == ProviderExtractionMode.FAST,
                 "抽取档应随方块存档恢复");
         h.succeed();
+    }
+
+    // ---- 夹具 ------------------------------------------------------------------
+
+    /**
+     * 设备是否可用，且在"该可用却不可用"时判红。
+     *
+     * <p>两种缺席要分开：没装 AECS 是合法缺席，这组用例本就无从验证，放行；装了 AECS 却没注册成，
+     * 是联动断了，必须红——否则这套测试会在最该响的时候静默变绿。</p>
+     *
+     * @return {@code false} 时调用方直接返回（放行或判红都已经在这里做完）
+     */
+    private static boolean deviceRegistered(GameTestHelper h) {
+        if (ResonatingPatternDiskProviderRegistrations.isRegistered()) {
+            return true;
+        }
+        if (ModList.get().isLoaded(AecsSoftDep.MOD_ID)) {
+            h.fail("AECS 已加载，但谐振样板磁盘供应器没有注册成功");
+        }
+        h.succeed();
+        return false;
     }
 }
