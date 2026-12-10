@@ -215,12 +215,14 @@ public abstract class AbstractDiskPatternProviderPart<L extends PatternProviderL
      * 驱动所有在场面板的供应器逻辑：发配倍增的停交兜底与产物抽取。
      *
      * <p>方块形态由 {@code serverTick} 自己驱动，这里只管面板：部件没有方块实体那种 tick 回调
-     * （网格的 tick 服务槽归 AE2 的供应器逻辑）。</p>
+     * （网格的 tick 服务槽归 AE2 的供应器逻辑）。欠账补扣也挂在同一条节拍上：面板没有 {@code serverTick}，
+     * 少了这一句，面板上的债永远还不掉，而欠债的容器又挖不动、拆不掉——那张盘就再也回不来了。</p>
      */
     public static void pumpLogic(ServerLevel level) {
         if (LOADED.isEmpty()) {
             return;
         }
+        boolean settleTick = level.getGameTime() % 20 == 0;
         for (var part : new ArrayList<>(LOADED)) {
             var host = part.getBlockEntity();
             if (host == null || host.isRemoved() || host.getLevel() != level) {
@@ -229,6 +231,9 @@ public abstract class AbstractDiskPatternProviderPart<L extends PatternProviderL
                     LOADED.remove(part);
                 }
                 continue;
+            }
+            if (settleTick) {
+                part.disks.settleDebt();
             }
             if (part.getLogic() instanceof PatternDiskProviderLogic logic) {
                 logic.tickServer();

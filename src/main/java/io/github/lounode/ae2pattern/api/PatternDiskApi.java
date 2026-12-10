@@ -118,8 +118,12 @@ public final class PatternDiskApi {
      * {@code PatternDiskRemoveInventory}, {@code PatternDiskHostView}) - they expanded disk slots into rows of
      * patterns, which is exactly what no longer reaches a terminal - and added {@link #blankPatternSink} plus
      * {@link NetworkBlankPatternSink}, the accounting half those classes were also carrying.</p>
+     *
+     * <p>14 给 {@link #removeAt} 改了语义：以前只删不记账，配上 {@link VirtualPatternAccess#patterns} 取副本
+     * 就能不付一张空白样板拿到样板；现在删除即"取走"，记成盘上的债（上限随之缩小、容器随之收回存储接口）。
+     * 要按正规顺序付账取走，用 {@link VirtualPatternAccess#take}。</p>
      */
-    public static final int API_VERSION = 13;
+    public static final int API_VERSION = 14;
 
     /**
      * @param terminalInventory a host's terminal pattern inventory - what a host returns from
@@ -254,15 +258,15 @@ public final class PatternDiskApi {
     }
 
     /**
-     * Removes the pattern at {@code index} from {@code disk}; an out-of-range index is ignored.
+     * 取走一条样板但不付账：删除它，并把这一张记成这张盘的债。
      *
-     * <p>This is the raw half of taking a pattern off a disk - it does not touch the ME network. A caller
-     * removing a pattern the network has indexed owes it a blank pattern, and paying before removing is that
-     * caller's order to keep: see {@link BlankPatternSink#drawBlankPatterns}. To find the index, match the
-     * stack against {@link PatternDiskContents#patterns()}.</p>
+     * <p>这是"网络/终端都拿不出空白样板"时的兜底口，不是"可以白拿"的许可：调用方拿到样板物品，账就记在盘上，
+     * 上限随之缩水、容器随之收回存储接口。能付账的路径（终端取样板、适配设备用
+     * {@link VirtualPatternAccess#take}）先扣一张空白样板，走到这里时债不会增加。</p>
      *
-     * @param disk  the disk to remove from; anything that is not a pattern disk is ignored
-     * @param index the index into {@link PatternDiskContents#patterns()}
+     * <p>语义变更（API 13 → 14）：以前这个方法只删不记账，配合 {@link VirtualPatternAccess#patterns} 取副本
+     * 就能不付一张空白样板拿到样板；现在它按"取走"记账。要清理一条不该再放在盘上的样板、又不希望记债，请用
+     * 内部路径 {@code PatternDiskContents#remove}，那不在公开面上。</p>
      */
     public static void removeAt(ItemStack disk, int index) {
         if (disk != null && !disk.isEmpty() && disk.getItem() instanceof IPatternDisk patternDisk) {

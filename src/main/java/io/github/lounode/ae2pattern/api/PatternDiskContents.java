@@ -209,7 +209,7 @@ public record PatternDiskContents(
      * <p>这是"网络里没有空白样板时也照取"的那条路。网络里<b>有</b>空白样板时调用方先扣网络，再走
      * {@link #remove(int)}——那种情况下这张盘不欠账。</p>
      *
-     * <p>欠账封顶在标称容量：一张盘的债再多也就等于它自己的容量，再往上记也没有意义（上限已经在 1 了）。</p>
+     * <p>欠账封顶在标称容量：一张盘的债再多也就等于它自己的容量，到顶时上限已经是 0 格。</p>
      */
     public PatternDiskContents takeOut(int index) {
         if (index < 0 || index >= patterns.size()) {

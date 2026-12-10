@@ -42,11 +42,10 @@ public interface IPatternDisk {
     boolean tryInsert(ItemStack disk, ItemStack pattern, Level level);
 
     /**
-     * Removes the pattern at {@code index} from {@code disk}; an out-of-range index is ignored.
+     * 取走 {@code index} 处那条样板，并把这一张记成这张盘的债；下标越界则什么都不做。
      *
-     * <p>This does not touch the ME network. A caller removing a pattern the network has indexed owes it a
-     * blank pattern, and paying before removing is that caller's order to keep - a removal that half
-     * happened would lose both the pattern and the blank.</p>
+     * <p>删除就意味着"网络少了一张空白样板"，所以它不白删：债记在盘上，上限随之缩水、容器随之收回存储接口。
+     * 要"先扣网络、再取走"的正规顺序，走 {@code VirtualPatternAccess#take}，那条路付过账，债不会增加。</p>
      */
     void removeAt(ItemStack disk, int index);
 }

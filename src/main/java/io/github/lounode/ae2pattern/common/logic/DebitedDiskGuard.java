@@ -72,21 +72,32 @@ public final class DebitedDiskGuard {
     }
 
     /**
-     * @param face 扳手点击的那一面：面板部件挂在某个面上，方块自身不看这一项
-     * @return 这一格（方块本体或它上面的部件）的磁盘栏里有没有欠账的盘
+     * @param face 扳手点击的那一面：先看这一面，再看六面与中心部件
+     * @return 这一格（方块本体或它上面的任一部件）的磁盘栏里有没有欠账的盘
      */
     private static boolean holdsLockedDisk(LevelAccessor level, BlockPos pos, net.minecraft.core.Direction face) {
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof IPatternDiskHost host && anyLocked(host.getDiskInventory())) {
             return true;
         }
-        if (be instanceof IPartHost partHost && face != null) {
-            var part = partHost.getPart(face);
-            if (part instanceof IPatternDiskHost host && anyLocked(host.getDiskInventory())) {
+        if (!(be instanceof IPartHost partHost)) {
+            return false;
+        }
+        // 线缆本身不是 IPatternDiskHost：面板挂在某个面上，而"挖线缆"与"爆炸"都不带面。
+        // 只查 getPart(face) 会漏掉这两个入口——线缆被拆掉时部件会跟着掉，债也就跟着盘走了。
+        if (face != null && partLocked(partHost.getPart(face))) {
+            return true;
+        }
+        for (var side : net.minecraft.core.Direction.values()) {
+            if (partLocked(partHost.getPart(side))) {
                 return true;
             }
         }
-        return false;
+        return partLocked(partHost.getPart(null));
+    }
+
+    private static boolean partLocked(Object part) {
+        return part instanceof IPatternDiskHost host && anyLocked(host.getDiskInventory());
     }
 
     private static boolean anyLocked(appeng.api.inventories.InternalInventory inventory) {

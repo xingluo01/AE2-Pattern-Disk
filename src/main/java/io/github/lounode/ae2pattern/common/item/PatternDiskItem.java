@@ -225,17 +225,21 @@ public class PatternDiskItem extends Item implements IPatternDisk {
     }
 
     /**
-     * Removes the pattern at the given index. No-op if the index is invalid.
+     * 取走一条样板但不付账：删掉它，同时把这一张记成这张盘的债（{@link PatternDiskContents#takeOut(int)}）。
+     *
+     * <p>删除即"网络少了一张空白样板"：调用方拿到的是样板物品（哪怕从 {@code contents} 里先读的副本），
+     * 账就得有人认。要按"先扣网络、再取走"的正规顺序走 {@code VirtualPatternAccess#take}，那条路付掉了就不会
+     * 记债。下标失效时原样返回，也不给空盘写一份内容快照。</p>
      */
     @Override
     public void removeAt(ItemStack disk, int index) {
         var contents = contents(disk);
-        if (index < 0 || index >= contents.patterns().size()) {
+        var updated = contents.takeOut(index);
+        if (updated == contents) {
             // Return before touching the stack: writing the component back would make a blank disk differ
             // from an untouched one in the item-key comparison ME storage merges by.
             return;
         }
-        var updated = contents.remove(index);
         disk.set(AEPatternRegistries.DISK_CONTENTS.get(), updated);
     }
 

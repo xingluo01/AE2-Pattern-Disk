@@ -100,6 +100,31 @@ public final class DiskDebtGuardGameTest {
         h.succeed();
     }
 
+    /** 不付账的删除按"取走"记账：删掉一条就欠一张，上限随之少一格。 */
+    @GameTest(template = "empty")
+    public static void removingWithoutPayingRecordsDebt(GameTestHelper h) {
+        var disk = new ItemStack(AEPatternRegistries.ITEM_DISK_1K.get());
+        var item = (PatternDiskItem) disk.getItem();
+        h.assertTrue(item.tryInsert(disk, pattern(Items.IRON_ORE, Items.IRON_INGOT), h.getLevel()),
+                "前置：样板应能写进空磁盘");
+        var before = PatternDiskApi.contents(disk);
+        h.assertTrue(before.debt() == 0 && before.effectiveCapacity() == before.capacity(),
+                "前置：这张盘不该欠账");
+
+        PatternDiskApi.removeAt(disk, 0);
+        var after = PatternDiskApi.contents(disk);
+        h.assertTrue(after.patterns().isEmpty(), "样板应被删掉，实际还剩 " + after.patterns().size() + " 张");
+        h.assertTrue(after.debt() == 1, "删除即取走，应记 1 张债，实际欠 " + after.debt());
+        h.assertTrue(after.effectiveCapacity() == before.effectiveCapacity() - 1,
+                "上限应随债少一格：" + before.effectiveCapacity() + " → " + after.effectiveCapacity());
+
+        // 下标越界不该动盘，也不该凭空记债。
+        PatternDiskApi.removeAt(disk, 99);
+        var unchanged = PatternDiskApi.contents(disk);
+        h.assertTrue(unchanged.debt() == 1 && unchanged.patterns().isEmpty(), "越界删除应原样返回");
+        h.succeed();
+    }
+
     // ---- 夹具 ------------------------------------------------------------------
 
     private static PatternDiskProviderBlockEntity provider(GameTestHelper h) {

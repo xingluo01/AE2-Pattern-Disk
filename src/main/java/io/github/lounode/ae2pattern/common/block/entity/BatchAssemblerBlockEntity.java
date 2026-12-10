@@ -43,6 +43,7 @@ import appeng.util.inv.InternalInventoryHost;
 import appeng.util.inv.filter.IAEItemFilter;
 
 import io.github.lounode.ae2pattern.api.IPatternDiskHost;
+import io.github.lounode.ae2pattern.api.PatternDiskApi;
 
 import io.github.lounode.ae2pattern.AEPatternRegistries;
 import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
@@ -106,7 +107,7 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
     private boolean isActive = false;
 
     private final AppEngCellInventory cellInv = new AppEngCellInventory(this, CELL_SLOTS);
-    private final AppEngInternalInventory diskInv = new AppEngInternalInventory(this, DISK_SLOTS);
+    private final AppEngInternalInventory diskInv = new DiskInventory();
     private final IUpgradeInventory upgrades = UpgradeInventories.forMachine(
             AEPatternRegistries.BLOCK_BATCH_ASSEMBLER.get(), MAX_SPEED_CARDS, this::onUpgradesChanged);
     private final IActionSource actionSource = new MachineSource(this);
@@ -610,5 +611,35 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
     private long currentGameTime() {
         var level = getLevel();
         return level == null ? 0 : level.getGameTime();
+    }
+
+    /**
+     * 盘槽：欠着空白样板的盘不进也不出。
+     *
+     * <p>本机不是 {@code DiskHostSupport} 的宿主（盘槽只给配方池读样板，没有每秒补扣），所以这里单独挡一道：
+     * 欠债的盘塞进来就再也拿不走，也没有谁替它还债，等于把债锁死在一块不管账的机器里。只挡这一种盘、不冻结
+     * 整栏，其余槽位照常换盘。存档读写走 {@code writeToNBT/readFromNBT}，不经过这里，旧存档照常进得来。</p>
+     */
+    private final class DiskInventory extends AppEngInternalInventory {
+
+        private DiskInventory() {
+            super(BatchAssemblerBlockEntity.this, DISK_SLOTS);
+        }
+
+        @Override
+        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            if (PatternDiskApi.isIndebted(getStackInSlot(slot))) {
+                return ItemStack.EMPTY;
+            }
+            return super.extractItem(slot, amount, simulate);
+        }
+
+        @Override
+        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            if (PatternDiskApi.isIndebted(stack)) {
+                return stack;
+            }
+            return super.insertItem(slot, stack, simulate);
+        }
     }
 }
