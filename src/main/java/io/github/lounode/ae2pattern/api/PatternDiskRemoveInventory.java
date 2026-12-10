@@ -204,11 +204,18 @@ public class PatternDiskRemoveInventory implements InternalInventory {
     public ItemStack insertItem(int index, ItemStack stack, boolean simulate) {
         // Encoded patterns are single items; a stack of them is not something a disk can store, and taking
         // it would drop the surplus.
-        if (stack.isEmpty() || stack.getCount() != 1 || !PatternDiskApi.externalUploadPolicy().isActive()) {
+        if (!PatternDiskApi.externalUploadPolicy().isActive()) {
             return stack;
         }
         if (index < 0 || index >= refs.length) {
             return stack; // a row this view no longer has: the caller's snapshot is stale
+        }
+        return insertIntoDisks(stack, simulate);
+    }
+
+    ItemStack insertIntoDisks(ItemStack stack, boolean simulate) {
+        if (stack.isEmpty() || stack.getCount() != 1) {
+            return stack;
         }
         var level = levelSupplier == null ? null : levelSupplier.get();
         if (level == null) {
