@@ -10,6 +10,7 @@
 - 从磁盘取走样板前增加**闸口**：网络与终端空白样板槽都拿不出这一张就当场拒绝；欠账只在"闸口说拿得出、真扣的时候没了"这类竞态下兜底
 - 靠"先找一个空行、再往里写"完成上传的设备（如扩展样板终端）仍可往这些机器写样板：机器给出一格**恒空**的上传落点，读不到也取不走盘上样板，只接写
 - **附属模组接口变更**：`terminalView` 与它背后的三个视图类（`PatternDiskTerminalView` / `PatternDiskRemoveInventory` / `PatternDiskHostView`）删除，改为 `blankPatternSink`（`NetworkBlankPatternSink`）只提供网络记账；`API_VERSION` 升到 13
+- 新增**俄语（`ru_ru`）翻译**：社区贡献（@Argonas24）起稿，已补齐至与英文文案同量级，键集、顺序与 `%s`/`%d` 占位符逐条对齐
 
 ### 修复
 
