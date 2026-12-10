@@ -49,9 +49,11 @@ import org.slf4j.LoggerFactory;
  *       （见 {@link #isIndebted}），抵完仍有欠账就继续欠着，不会再向网络多要一张。 {@link #removeAt} is the removal half, and
  *       leaves the accounting to the caller.</li>
  *   <li><b>虚拟样板（推荐入口）。</b> {@link VirtualPatternAccess} 是读写"盘上样板"的唯一入口：它自己判欠账与
- *       只读镜像、自己记账，调用方不必知道闸口与债务细节。终端视图与上传目标这两条旧路（{@link #terminalView}、
- *       {@link #uploadTarget}）仍为二进制兼容留着，但本模组自己的宿主已不再把它们交给 AE2——需要适配的设备应改调
+ *       闸口自己记账，调用方不必知道债务细节。本模组自己的宿主对外只交出一格恒空的上传落点
+ *       （{@link #uploadTarget}），不把盘上样板交给任何外来终端——需要适配的设备应改调
  *       {@code VirtualPatternAccess}，而不是自建视图。</li>
+ *   <li><b>记账到网络。</b> {@link #blankPatternSink} 给出一个挂在宿主所在网络上的 {@link BlankPatternSink}，
+ *       自建宿主与外部适配都能用它完成 {@link #insert} / {@link VirtualPatternAccess} 的空白样板记账。</li>
  *   <li><b>Listing the disks on a grid.</b> {@link #diskHosts} is the same set the encoding and management
  *       terminals build their lists from.</li>
  *   <li><b>Holding a slot as a disk.</b> {@link IPatternDisk} is the same questions as
@@ -75,9 +77,9 @@ public final class PatternDiskApi {
      * <p>2 added {@link #diskHosts(IGrid)}.</p>
      *
      * <p>3 added {@link IPatternDisk} and {@link ExternalUploadPolicy}, and moved
-     * {@link PatternDiskContents}, {@link PatternDiskTerminalView} and {@link PatternDiskRemoveInventory}
-     * into this package - the old {@code common.pattern} locations are gone, so a 2-era consumer must
-     * follow the move even though {@code API_VERSION} still comparing {@code >=} would let it start.</p>
+     * {@link PatternDiskContents} and the disk views into this package - the old {@code common.pattern}
+     * locations are gone, so a 2-era consumer must follow the move even though {@code API_VERSION} still
+     * comparing {@code >=} would let it start.</p>
      *
      * <p>4 added the decode entry points - {@link #decodePattern}, {@link #patternType} in both overloads,
      * {@link #isBlankPattern} and {@link #isEncodedPattern} - and moved {@code PatternClassifier} into
@@ -93,8 +95,9 @@ public final class PatternDiskApi {
      *
      * <p>7 added {@link #removeAt}, the removal half of a write, and the same method on {@link IPatternDisk}.</p>
      *
-     * <p>8 added {@link PatternDiskHostView}, the composition of a host's own rows with its disks' rows, so a
-     * host that keeps both does not have to route between them itself.</p>
+     * <p>8 added the host view - a host's own rows composed with its disks' rows - so a host that keeps both
+     * does not have to route between them itself. 13 removed it again: a disk-backed host now hands out one
+     * empty upload row instead of its patterns, so there is nothing left to compose.</p>
      *
      * <p>9 added {@link #maxPatterns}, so a host's capacity can be measured from the disks it actually
      * holds instead of assumed from a constant.</p>
@@ -107,12 +110,21 @@ public final class PatternDiskApi {
      * <p>11 把"网络没有空白样板就拒绝取走"改成欠账：取走一张照样交出去，账记在盘上（{@link #debt}），
      * 盘的上限随债缩小（{@link PatternDiskContents#effectiveCapacity()}）。虚拟样板的取走/写回/搬运收进
      * {@link VirtualPatternAccess}，自建终端与适配设备共用同一份规则。</p>
+     *
+     * <p>12 added {@link #uploadPolicy}, {@link #supportsTerminalUpload}, {@link #isTerminalDiskRow} and
+     * {@link #uploadToTerminalDisks}, the PR #7 upload surface rebuilt on {@code VirtualPatternAccess}.</p>
+     *
+     * <p>13 removed {@code terminalView} and the three view classes behind it ({@code PatternDiskTerminalView},
+     * {@code PatternDiskRemoveInventory}, {@code PatternDiskHostView}) - they expanded disk slots into rows of
+     * patterns, which is exactly what no longer reaches a terminal - and added {@link #blankPatternSink} plus
+     * {@link NetworkBlankPatternSink}, the accounting half those classes were also carrying.</p>
      */
-    public static final int API_VERSION = 12;
+    public static final int API_VERSION = 13;
 
     /**
      * @param terminalInventory a host's terminal pattern inventory - what a host returns from
-     *                          {@code getTerminalPatternInventory()}, composed or disk-only
+     *                          {@code getTerminalPatternInventory()}, which for this mod's own hosts is the
+     *                          single empty upload row
      * @return that same inventory as an upload target, or {@code null} when nothing behind it answers
      *         {@link IPatternDiskUploadTarget} - i.e. there are no disks whose rows a write could land on
      */
@@ -373,31 +385,23 @@ public final class PatternDiskApi {
     }
 
     /**
-     * Wraps slots that hold pattern disks into a view whose rows are the patterns on those disks.
+     * A {@link BlankPatternSink} that draws from, checks and returns to the ME network {@code grid} resolves
+     * to, with {@code machine} as the action source.
      *
-     * <p>Exposing the slots directly would show a player an undecodable disk item; this view expands it,
-     * charges a blank pattern from the network for every pattern taken and removes that recipe from its
-     * disk. The returned view caches its row layout, so call {@link PatternDiskTerminalView#invalidate()}
-     * when the disks change.</p>
+     * <p>This is the accounting half of {@link #insert} and {@link VirtualPatternAccess}, packaged so a host
+     * that keeps disks in its own slots does not have to write it: pass this to either call and the blank
+     * pattern a write frees, or a take charges, moves through the network the host sits on.</p>
      *
-     * <p>Its write path (a pattern being uploaded onto a disk) first checks that the network can take the
-     * blank pattern that write frees, and <b>refuses the write</b> when it cannot - so an upload can fail
-     * for a full or offline network, and the pattern stays with the caller instead of the blank pattern
-     * being lost.</p>
+     * <p>The grid is resolved on every call rather than held, so a host that is off-grid (no channel,
+     * unloaded chunk) answers "cannot" instead of drawing from a stale grid.</p>
      *
-     * @param diskSlots  the slots holding pattern disks (slots holding anything else are ignored). The
-     *                   view writes back through {@code setItemDirect} whenever a pattern is taken,
-     *                   uploaded or rolled back, so the inventory must actually persist writes
-     * @param grid       resolves the attached grid, used to draw and return blank patterns
-     * @param machine    the host, used as the action source for that accounting
-     * @param onChanged  invoked after a real mutation so the host can persist and rebuild
-     * @param level      resolves the level, needed to decode a pattern before it is written to a disk
+     * @param grid    resolves the attached grid; may answer {@code null} while off-grid
+     * @param machine the host, used as the action source for every storage call
      *
      * @apiNote Server-side only: a grid is a server concept, so a client-side call has nothing to attach to.
      */
-    public static PatternDiskTerminalView terminalView(InternalInventory diskSlots, Supplier<IGrid> grid,
-            IActionHost machine, Runnable onChanged, Supplier<Level> level) {
-        return new PatternDiskTerminalView(diskSlots, grid, machine, onChanged, level);
+    public static BlankPatternSink blankPatternSink(Supplier<IGrid> grid, IActionHost machine) {
+        return new NetworkBlankPatternSink(grid, machine);
     }
 
     /**

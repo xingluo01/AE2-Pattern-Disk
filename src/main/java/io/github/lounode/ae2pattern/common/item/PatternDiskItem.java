@@ -225,9 +225,7 @@ public class PatternDiskItem extends Item implements IPatternDisk {
     }
 
     /**
-     * Removes the pattern at the given index. No-op if the index is invalid, or if this disk is a
-     * read-only mirror (its patterns are frozen: the mirror exists so the machine keeps running while the
-     * real disk is gone, not as a second copy to take from).
+     * Removes the pattern at the given index. No-op if the index is invalid.
      */
     @Override
     public void removeAt(ItemStack disk, int index) {

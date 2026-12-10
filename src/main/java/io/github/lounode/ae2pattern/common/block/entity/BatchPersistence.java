@@ -16,7 +16,6 @@ import appeng.api.upgrades.IUpgradeInventory;
 import appeng.blockentity.inventory.AppEngCellInventory;
 import appeng.util.inv.AppEngInternalInventory;
 
-import io.github.lounode.ae2pattern.api.PatternDiskTerminalView;
 import io.github.lounode.ae2pattern.common.logic.CellBuffer;
 import io.github.lounode.ae2pattern.common.logic.SmoothReturnQueue;
 import io.github.lounode.ae2pattern.common.util.DropStacks;
@@ -43,7 +42,6 @@ final class BatchPersistence {
     private final AppEngCellInventory cellInv;
     private final AppEngInternalInventory diskInv;
     private final IUpgradeInventory upgrades;
-    private final PatternDiskTerminalView terminalView;
     private final CellBuffer cellBuffer;
     private final SmoothReturnQueue returns;
 
@@ -59,14 +57,13 @@ final class BatchPersistence {
 
     BatchPersistence(BatchHost host, BatchLaneRunner runner, BatchOutputDelivery delivery,
             AppEngCellInventory cellInv, AppEngInternalInventory diskInv, IUpgradeInventory upgrades,
-            PatternDiskTerminalView terminalView, CellBuffer cellBuffer, SmoothReturnQueue returns) {
+            CellBuffer cellBuffer, SmoothReturnQueue returns) {
         this.host = host;
         this.runner = runner;
         this.delivery = delivery;
         this.cellInv = cellInv;
         this.diskInv = diskInv;
         this.upgrades = upgrades;
-        this.terminalView = terminalView;
         this.cellBuffer = cellBuffer;
         this.returns = returns;
     }
@@ -101,10 +98,6 @@ final class BatchPersistence {
             cellInv.setItemDirect(i, ItemStack.parseOptional(registries, tag.getCompound("cell" + i)));
         }
         diskInv.readFromNBT(tag, "disks", registries);
-        // readFromNBT writes the slots straight in and raises no change notification, so a terminal view built
-        // before this load would keep serving the pre-load contents - an empty list, with nothing left to
-        // trigger a rebuild. Invalidating keeps loading symmetric with a slot change.
-        terminalView.invalidate(); // invalidate the pattern access terminal view
         upgrades.readFromNBT(tag, "upgrades", registries);
         runner.setFastBatchModeLoaded(tag.getBoolean("fastBatchMode"));
         priority = tag.getInt("priority");
@@ -179,9 +172,6 @@ final class BatchPersistence {
             cellInv.setItemDirect(i, ItemStack.EMPTY);
         }
         diskInv.clear();
-        // Clearing the slots notifies per slot, but the view is dropped explicitly as well so
-        // correctness does not hinge on that notification surviving future changes.
-        terminalView.invalidate();
         upgrades.clear();
         runner.clearLanes();
         cellBuffer.markDirty();

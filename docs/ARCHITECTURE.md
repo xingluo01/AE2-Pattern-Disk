@@ -25,7 +25,7 @@
 | `client` | `src/client/java` | 只在客户端加载。`build.gradle` 刻意把它与 main 分开，让公共代码无法误引客户端类——这不是洁癖，是编译期防线 |
 | `main/templates` | `src/main/templates` | `neoforge.mods.toml` 模板，构建期展开 |
 | `generated` | `src/generated/resources` | 数据生成的输出目录（`build.gradle` 已把 `--output` 指向它并接进 main 资源）。当前为空——没跑过 datagen |
-| `test` | `src/test/java` | 元件表快照、差量包与占用统计缓存的 JUnit 回归测试，以及磁盘宿主的契约测试（镜像栏覆写、终端视图入口、存档键字面量）；界面交互与时序另需实机验证 |
+| `test` | `src/test/java` | 元件表快照、差量包与占用统计缓存的 JUnit 回归测试，以及磁盘宿主的契约测试（终端样板栏的覆写锚点、存档键字面量）；界面交互与时序另需实机验证 |
 
 模块信息写在 `src/main/templates/META-INF/neoforge.mods.toml`，不要直接改构建产物。
 
@@ -176,17 +176,15 @@
   {@code advanced_ae:adv_processing_pattern}、两边不同，自然不匹配——不需要再写一条「某档不认标记」的特殊规则。
   细节与完整分层见 `ENCODING_MODES.md` §七。
 
-### 2.3 宿主、视图、序列号
+### 2.3 宿主、上传落点、序列号
 
-一台"支持磁盘的机器"实现 `api/IPatternDiskHost.java`（有磁盘槽的库存）。它的终端视图由 `api/PatternDiskHostView.java` 拼装：自己的行在前，盘内样板在后。
+一台"支持磁盘的机器"实现 `api/IPatternDiskHost.java`（有磁盘槽的库存）。它对外交出的终端样板栏不是盘上的样板，而是一格恒空的上传落点（`common/logic/DiskHostSupport.UploadRow`，口径见 §4.2）：读不到、取不走任何虚拟样板，只接写。
 
 跨模组还有一条路：`api/DiskHostCollector.java` 让别的模组把自家宿主交给本模组的编码终端，注册口是 `PatternDiskApi.registerDiskHost`，存储实现 `api/PatternDiskHostRegistry.java`。
 
-`api/PatternDiskHostView` 是给「自己也有样板槽」的宿主用的组合视图（自己的行在前、盘内样板在后）：它的调用方在别的模组里，仓库内零引用是预期，别因为「没人用」当死代码删掉。
+`api/IPatternDiskUploadTarget` 是那格落点对外露出的写入口：`upload` 把样板落到宿主背后的第一张收得下的盘（规则与 `PatternDiskApi.insert` 同一套，空白样板照扣或抵债），`isDiskRow` 报这一行是不是落点。门面里只有 `PatternDiskApi.uploadTarget` 一个换出口，`null` 就是「这份终端栏背后没有盘」。PR #7 的三条接口（`supportsTerminalUpload` / `isTerminalDiskRow` / `uploadToTerminalDisks`）都建在这一个出口上。
 
-`api/IPatternDiskUploadTarget` 是这两种视图共有的写入口：`upload` 把样板落到视图形背后的磁盘（规则与 `PatternDiskApi.insert` 同一套，空白样板照扣），`isDiskRow` 报某个行归磁盘还是归宿主自己。门面里只有 `PatternDiskApi.uploadTarget` 一个换出口，`null` 就是「这个视图背后没有磁盘」。行归属的边界只在 `PatternDiskHostView` 里算一次，外层不要用 `size()` 相减复刻。
-
-这条实现关系由编译期守着：两份视图的 `upload` / `isDiskRow` 都带 `@Override`，把 `implements` 摘掉就是四个编译错误，所以不另写守门测试。改这两个方法名或去掉注解，等于把守卫一起拆了。
+`api/NetworkBlankPatternSink.java`（工厂 `PatternDiskApi.blankPatternSink`）是记账那一侧：自建宿主与外部适配都拿它把空白样板扣在 / 退回到宿主所在的网络。
 
 **序列号（serial）**是终端与机器之间的通用货币：客户端只认序号，不认槽位。`common/menu/DiskIndex.java` 负责"网格里的磁盘槽 ↔ 稳定序列号"这层映射，`common/pattern/DiskSlotVersions.java` 记内容版本快照，用来回答"自上次看过之后变没变"。
 
@@ -213,7 +211,7 @@
 
 方块 `common/block/PatternDiskProviderBlock.java` + 方块实体 `PatternDiskProviderBlockEntity` + 面板 `common/part/PatternDiskProviderPart.java`。两形态共享宿主契约 `PatternDiskProviderHost` 与一份逻辑 `common/logic/PatternDiskProviderLogic.java`——出样板、收回产物那条路只写了一遍。
 
-**磁盘那半（2026-10 收敛）**：四台带磁盘的供应器（方块/面板 × 普通/自装配）原来各抄一份「磁盘栏 + 终端视图 + 重建 + 掉落顺序 + 内存卡剥离」，逐行重合接近一半，改一条语义要动三到四处（镜像只读那次修复就是那么改的）。现在只剩三层：`common/logic/DiskHostSupport.java`（104 行，磁盘栏与它的 NBT、终端视图与失效、重建、掉落前的镜像清理、内存卡拆样板段、磁盘变更通知）、`AbstractDiskPatternProviderBlockEntity`（93 行，AE2 那几个覆盖点的转接）、`AbstractDiskPatternProviderPart`（205 行，面板独有：推入方向、碰撞箱与连接长度、红石转发、部件生命周期、菜单入口）。四个具体宿主合计 121 行，各自只剩注册物品、逻辑类型与模型常量（行数口径：去注释、去 import、去 package、去空行）。批处理装配室不走这一层：它没有镜像样板栏，样板来自自己的配方池，与这边只共用终端视图本身。
+**磁盘那半（2026-10 收敛）**：四台带磁盘的供应器（方块/面板 × 普通/自装配）原来各抄一份「磁盘栏 + 终端视图 + 重建 + 掉落顺序 + 内存卡剥离」，逐行重合接近一半，改一条语义要动三到四处（镜像只读那次修复就是那么改的）。现在只剩三层：`common/logic/DiskHostSupport.java`（磁盘栏与它的 NBT、空白样板的网络记账、重建、掉落前的镜像清理、内存卡拆样板段、磁盘变更通知）、`AbstractDiskPatternProviderBlockEntity`（93 行，AE2 那几个覆盖点的转接）、`AbstractDiskPatternProviderPart`（205 行，面板独有：推入方向、碰撞箱与连接长度、红石转发、部件生命周期、菜单入口）。四个具体宿主合计 121 行，各自只剩注册物品、逻辑类型与模型常量（行数口径：去注释、去 import、去 package、去空行）。批处理装配室不走这一层：它没有镜像样板栏，样板来自自己的配方池，对外也返回空栏。
 
 **镜像样板栏对外只读**：`PatternDiskProviderLogic#getPatternInv()` 返回只读视图（读给副本、写与取全拒、拒绝日志 5 秒冷却），镜像原件留在类内只供重建与清空。原因是第三方上传器可以绕过 `getTerminalPatternInventory()` 直接写镜像（ExtendedAE Plus 按类名子串匹配到自装配供应器后就是这么写的），而镜像里的样板没有任何磁盘背书：网络看得见、磁盘里没有、拆机不掉。
 
@@ -271,10 +269,10 @@
 ### 4.2 取一张样板出磁盘
 
 **虚拟样板只允许自建终端碰（2026-12 收窄）。** 带磁盘的宿主（`DiskHostSupport`，以及批处理装配室）对外返回的
-`getTerminalPatternInventory()` 一律是**空栏**：样板访问终端这类没适配过的设备既看不见这些盘上的样板，也取不走。
-原因是取货在那边是"先读后清"两步——读得到就守不住（读出去之后再清，扣账失败时盘还原封不动，等于白拿一张），
-而这条链上还有交换恢复、整行拖动等一圈边角。收窄之后 `api/PatternDiskRemoveInventory.java` 只对内部还留着，
-从 PAT 那条路已经不可达；`PatternDiskApi#uploadTarget` 也就取不到它了（终端上传到盘这条口子随之停用）。
+`getTerminalPatternInventory()` 不是盘上的样板：`DiskHostSupport` 给出 0 或 1 格**恒空的上传落点**，批处理装配室给出空栏。
+样板访问终端这类没适配过的设备既看不见这些盘上的样板，也取不走。原因是取货在那边是"先读后清"两步——读得到就守不住
+（读出去之后再清，扣账失败时盘还原封不动，等于白拿一张），而这条链上还有交换恢复、整行拖动等一圈边角。
+落点只为"先找一个空行、再往里写"的上传器（EAE+ 的供应器侧上传）存在：写进来就落到第一张收得下它的盘上，读那一格永远是空的。
 
 取走的唯一入口是自建终端的 `common/menu/pattern/PatternDiskTransfer.java`，口径三条：
 

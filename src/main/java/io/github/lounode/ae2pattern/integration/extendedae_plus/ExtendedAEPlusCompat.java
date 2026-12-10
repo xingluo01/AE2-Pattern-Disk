@@ -14,11 +14,11 @@ import io.github.lounode.ae2pattern.common.part.PatternDiskEncodingTerminalPart;
  * Integration shim for ExtendedAE Plus ({@code extendedae_plus}).
  *
  * <p>That mod's "upload pattern to a provider" button looks for an empty row in a provider's pattern
- * inventory and then writes into it. A disk-backed provider has no rows of its own to write into, so
- * {@code PatternDiskRemoveInventory} answers the write and lands it on a disk; this class holds what belongs
- * to the other mod rather than to that view: its mod id, the presence probe, the terminal-contract probe (the
- * two interfaces our adapter subclasses implement only exist in builds of that mod that carry them), and the
- * rule that decides whether a free row is worth advertising.</p>
+ * inventory and then writes into it. A disk-backed provider has no rows of its own to write into, so its
+ * terminal inventory hands out one empty upload row ({@code DiskHostSupport.UploadRow}) and the write lands
+ * on a disk; this class holds what belongs to the other mod rather than to that row: its mod id, the presence
+ * probe, the terminal-contract probe (the two interfaces our adapter subclasses implement only exist in
+ * builds of that mod that carry them), and the rule that decides whether a free row is worth advertising.</p>
  *
  * <p>Its exit condition is ExtendedAE Plus delegating disk-backed providers to a write API of their own
  * instead of the generic terminal inventory: once that lands, this package goes away.</p>

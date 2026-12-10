@@ -27,8 +27,8 @@ The facade covers what an addon usually needs:
   to the ME network, or `null` when there is no network.
 - `decodePattern` / `decodePatterns` / `patternType` — turn an encoded pattern into its inputs, outputs
   and kind. The plural form memoizes per contents snapshot; use it when walking a disk repeatedly.
-- `terminalView` — expose slots holding disks as an inventory whose rows are the patterns on those
-  disks, the shape AE2's pattern access terminal reads. Server side only.
+- `blankPatternSink` — a `BlankPatternSink` that draws from, checks and returns to a host's own ME
+  network; pass it to `insert` so a write's freed blank pattern is accounted for.
 - `uploadTarget` — turn a host's terminal inventory into an `IPatternDiskUploadTarget`, whose `upload`
   writes a pattern onto one of its disks under the same rules as `insert`; `null` when the view has no
   disks. Its `isDiskRow` says which rows those are. Not gated by `ExternalUploadPolicy`.

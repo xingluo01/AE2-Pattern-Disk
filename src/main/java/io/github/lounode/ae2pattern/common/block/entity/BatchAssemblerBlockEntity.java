@@ -43,8 +43,6 @@ import appeng.util.inv.InternalInventoryHost;
 import appeng.util.inv.filter.IAEItemFilter;
 
 import io.github.lounode.ae2pattern.api.IPatternDiskHost;
-import io.github.lounode.ae2pattern.api.PatternDiskApi;
-import io.github.lounode.ae2pattern.api.PatternDiskTerminalView;
 
 import io.github.lounode.ae2pattern.AEPatternRegistries;
 import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
@@ -136,13 +134,6 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
     private final BatchPatternAnalyser analyser = new BatchPatternAnalyser(
             () -> upgrades.getInstalledUpgrades(AEItems.SPEED_CARD), this::getBlockPos);
 
-    /**
-     * Terminal view shared with the provider (see {@link PatternDiskTerminalView}): the pattern access
-     * terminal has to read the disks, never this machine's derived recipe pool.
-     */
-    private final PatternDiskTerminalView terminalView = PatternDiskApi.terminalView(diskInv,
-            this::getGrid, this, this::markTerminalChanged, this::getLevel);
-
     /** 宿主服务快照：把节点 / 时间 / 落盘 / 收料 / 重建配方池收成五个回调给协作类。 */
     private final BatchHost host = new BatchHost(this::getMainNode, this::currentGameTime, this::saveChanges,
             this::acceptsPlans, this::refreshRecipePool);
@@ -157,7 +148,7 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
 
     /** 存档与掉落。 */
     private final BatchPersistence persistence = new BatchPersistence(host, runner, delivery,
-            cellInv, diskInv, upgrades, terminalView, cellBuffer, returns);
+            cellInv, diskInv, upgrades, cellBuffer, returns);
 
     public BatchAssemblerBlockEntity(BlockPos pos, BlockState blockState) {
         super(AEPatternRegistries.BE_BATCH_ASSEMBLER.get(), pos, blockState);
@@ -531,7 +522,6 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
             // Only disk changes alter the recipe pool; cell content changes on every buffered input and
             // must not trigger a network-wide pattern index refresh.
             refreshRecipePool();
-            terminalView.invalidate(); // invalidate the pattern access terminal view
         } else {
             cellBuffer.markDirty();
             // A freshly inserted cell brings its own contents along: give the idle flush another chance.
@@ -565,14 +555,6 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
                 AEItemKey.of(AEPatternRegistries.ITEM_BATCH_ASSEMBLER.get()),
                 name,
                 List.of());
-    }
-
-    private void markTerminalChanged() {
-        // This is reached from paths that write the disks directly, so dropping the view here is what keeps
-        // the terminal honest; leaving it to the inventory's own notification makes correctness depend on
-        // every write path raising one.
-        terminalView.invalidate(); // invalidate the pattern access terminal view
-        saveChanges();
     }
 
     @Override

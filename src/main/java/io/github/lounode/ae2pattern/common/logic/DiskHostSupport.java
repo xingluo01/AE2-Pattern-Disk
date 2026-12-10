@@ -19,16 +19,17 @@ import appeng.api.networking.security.IActionHost;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 
+import io.github.lounode.ae2pattern.api.BlankPatternSink;
 import io.github.lounode.ae2pattern.api.IPatternDisk;
+import io.github.lounode.ae2pattern.api.NetworkBlankPatternSink;
 import io.github.lounode.ae2pattern.api.PatternDiskApi;
-import io.github.lounode.ae2pattern.api.PatternDiskTerminalView;
 
 /**
  * 一台「拿样板磁盘当样板栏」的宿主要重复的那几件事，收在一个对象里。
  *
  * <p>
- * 具体是五条语义，每条都容易漏、漏了就是复制或吞样板：磁盘栏与它的 NBT（键 {@code disks}）、终端视图与它的失效
- * 时机、磁盘一变就重建样板列表、拆机掉落只掉磁盘（镜像先清空）、内存卡导入导出把样板段摘掉并按空白样板对账。
+ * 具体是五条语义，每条都容易漏、漏了就是复制或吞样板：磁盘栏与它的 NBT（键 {@code disks}）、空白样板的网络
+ * 记账、磁盘一变就重建样板列表、拆机掉落只掉磁盘、内存卡导入导出把样板段摘掉并按空白样板对账。
  * 四份手抄的宿主（供应器方块/面板、自装配供应器方块/面板）原来各写一遍；现在只有这里一份。
  * </p>
  *
@@ -71,7 +72,8 @@ public final class DiskHostSupport implements InternalInventoryHost {
      */
     private final Supplier<? extends PatternsFromDisks> logicSupplier;
     private final GuardedDiskInventory diskInventory;
-    private final PatternDiskTerminalView terminalView;
+    /** 宿主所在网络的空白样板记账：取走扣账、写盘退还、结清抵债都走它。 */
+    private final BlankPatternSink blankPatternSink;
     /**
      * 给"找空行再写"的外部上传器留的那一格。格子恒空（读不到任何虚拟样板），只接写，写进去就落到盘上。
      * 没人注册上传策略时大小为 0，等于没有这栏。
@@ -102,11 +104,9 @@ public final class DiskHostSupport implements InternalInventoryHost {
         this.host = host;
         this.logicSupplier = logicSupplier;
         this.diskInventory = new GuardedDiskInventory(diskSlots);
-        // 终端视图缓存的原因见 PatternDiskTerminalView：已打开的样板访问终端会一直用它开屏时拿到的实例（行数冻结），
-        // 所以磁盘一变就作废，下一次打开重建。
-        this.terminalView = PatternDiskApi.terminalView(diskInventory,
-                () -> host.getMainNode().getGrid(),
-                host, this::onTerminalChanged, host::getLevel);
+        // 网络每问一次再解析：机器离网（没频道、区块卸载）时它答"拿不出"，而不是拿着一张过期的网。
+        this.blankPatternSink = new NetworkBlankPatternSink(
+                () -> host.getMainNode().getGrid(), host);
     }
 
     // ---- 磁盘栏 --------------------------------------------------------------
@@ -142,8 +142,6 @@ public final class DiskHostSupport implements InternalInventoryHost {
         if (logic != null) {
             logic.refreshPatternsFromDisks(force);
         }
-        // 已打开的终端继续用它自己那份（行数冻结）；下一次打开重建紧凑视图。
-        terminalView.invalidate();
     }
 
     /**
@@ -269,8 +267,6 @@ public final class DiskHostSupport implements InternalInventoryHost {
      *
      * <p>这是债唯一的"自然消失"途径，由宿主按秒调用（见供应器方块实体的服务端 tick）。网络里没有空白样板时
      * 什么都不做，债继续挂在那张盘上、继续占它的上限。</p>
-     *
-     * <p>只读镜像也照样结账：镜像留着就是为了让账不跟着被抽走的盘跑掉。</p>
      */
     public int settleDebt() {
         int settled = 0;
@@ -286,7 +282,7 @@ public final class DiskHostSupport implements InternalInventoryHost {
             // 一张一张走：网络只收得下一部分时，结清多少算多少。
             var before = contents;
             while (contents.debt() > 0) {
-                if (!terminalView.drawBlankPatterns(1)) {
+                if (!blankPatternSink.drawBlankPatterns(1)) {
                     break;
                 }
                 contents = contents.repayOne();
@@ -310,19 +306,12 @@ public final class DiskHostSupport implements InternalInventoryHost {
         return logicSupplier.get();
     }
 
-    /** 终端里真取走/写入了样板：重建并落盘（与磁盘变更同一套后果）。 */
-    private void onTerminalChanged() {
-        refreshFromDisks();
-        host.saveChanges();
-    }
-
     /**
-     * 磁盘栏：挡住欠账盘的抽取，并在抽取绕过这里、直接把槽清空时留一份只读镜像。
+     * 磁盘栏：欠着账的容器整栏不取不放。
      *
      * <p>为什么挡在这一层：槽位的 {@code mayPickup}/{@code remove}、漏斗与管道的能力都落到
-     * {@code extractItem}，一处就覆盖了菜单、Shift 快移和自动化。挡不住的情形（别的模组直接写槽、命令清空）
-     * 走 {@link #setItemDirect}：盘已经离开，就把它的只读副本留在原槽，机器继续按原来的样板合成，账也仍然
-     * 挂在这一格上，不会被带着盘一起搬走。</p>
+     * {@code extractItem}，一处就覆盖了菜单、Shift 快移和自动化；{@code insertItem} 同理挡住换盘与塞备用盘。
+     * 内部路径（结清抵债、写档读档）走 {@link #setItemDirect}，不受影响。</p>
      */
     private final class GuardedDiskInventory extends AppEngInternalInventory {
 
@@ -426,7 +415,7 @@ public final class DiskHostSupport implements InternalInventoryHost {
             var updated = stack.copy();
             // 扣账/抵债走同一个 API：写盘省下的空白先抵这张盘自己的债，剩下的才向网络要。
             if (io.github.lounode.ae2pattern.api.VirtualPatternAccess.write(updated, pattern, level,
-                    terminalView) == ItemStack.EMPTY) {
+                    blankPatternSink) == ItemStack.EMPTY) {
                 diskInventory.setItemDirect(slot, updated);
                 return true;
             }

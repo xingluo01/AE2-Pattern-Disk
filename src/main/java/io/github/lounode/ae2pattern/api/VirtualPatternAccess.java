@@ -47,7 +47,7 @@ public final class VirtualPatternAccess {
     }
 
     /**
-     * @param disk 样板磁盘；不是盘、或是只读镜像时返回空表
+     * @param disk 样板磁盘；不是盘时返回空表
      * @return 盘上样板的副本（调用方随便改，不会影响盘）；这不是活引用
      */
     public static List<ItemStack> patterns(ItemStack disk) {
