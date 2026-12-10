@@ -24,14 +24,19 @@ import net.minecraft.world.item.ItemStack;
  * draws a blank pattern from the network, and putting one on draws nothing. Writes aimed at the host's own
  * rows go through the host view as usual.</p>
  *
+ * <p>It answers {@link IPatternDiskUploadTarget} itself so a caller never has to know which side a row came
+ * from: {@link #isDiskRow} answers from the same boundary {@link #diskIndex} uses for every other method, and
+ * {@link #upload} goes straight to the disk rows. That is why the row layout above is the only place the
+ * boundary is computed.</p>
+ *
  *
  */
-public final class PatternDiskHostView extends BaseInternalInventory {
+public final class PatternDiskHostView extends BaseInternalInventory implements IPatternDiskUploadTarget {
 
     private final InternalInventory hostRows;
-    private final InternalInventory diskRows;
+    private final IPatternDiskUploadTarget diskRows;
 
-    private PatternDiskHostView(InternalInventory hostRows, InternalInventory diskRows) {
+    private PatternDiskHostView(InternalInventory hostRows, IPatternDiskUploadTarget diskRows) {
         this.hostRows = hostRows;
         this.diskRows = diskRows;
     }
@@ -44,7 +49,13 @@ public final class PatternDiskHostView extends BaseInternalInventory {
      *         {@link appeng.helpers.patternprovider.PatternContainer#getTerminalPatternInventory()}
      */
     public static PatternDiskHostView of(InternalInventory hostRows, PatternDiskTerminalView disks) {
-        return new PatternDiskHostView(hostRows, disks.view());
+        var rows = disks.view();
+        if (!(rows instanceof IPatternDiskUploadTarget target)) {
+            // Unreachable: the only view that class builds is PatternDiskRemoveInventory. Loud rather than
+            // silently handing out a host view that refuses every upload.
+            throw new IllegalStateException("A terminal view must also be an upload target: " + rows.getClass());
+        }
+        return new PatternDiskHostView(hostRows, target);
     }
 
     /** @return the index in {@link #diskRows} for {@code slot}, or {@code -1} when it is a host row */
@@ -120,6 +131,28 @@ public final class PatternDiskHostView extends BaseInternalInventory {
         return slot >= 0 && slot < hostRows.size() ? hostRows.insertItem(slot, stack, simulate) : stack;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Handed to the disk rows: the host's own rows take no part in it, since a caller asking to upload is
+     * asking for the disks this host shows rather than for its patterns.</p>
+     */
+    @Override
+    public ItemStack upload(ItemStack pattern, boolean simulate) {
+        return diskRows.upload(pattern, simulate);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Answered by the same boundary every other method here routes through, so it cannot disagree with
+     * where a read or a write actually lands.</p>
+     */
+    @Override
+    public boolean isDiskRow(int slot) {
+        return diskIndex(slot) >= 0;
+    }
+
     @Override
     public boolean isItemValid(int slot, ItemStack stack) {
         int disk = diskIndex(slot);
@@ -139,9 +172,7 @@ public final class PatternDiskHostView extends BaseInternalInventory {
     }
 
     /**
-     * @return the view this one composes its disk rows from; {@code null} when there is none. Exposed so a
-     *         host can tell whether a change it is looking at was a disk change, without keeping a second
-     *         reference to the same rows.
+     * @return the view this one composes its disk rows from - the same object {@link #upload} delegates to
      */
     public InternalInventory diskRows() {
         return diskRows;

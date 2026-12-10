@@ -34,7 +34,7 @@
 | 包 | 文件数 | 职责 |
 |---|---:|---|
 | （根包） | 3 | 模组入口 `AE2PatternDisk`、注册表 `AEPatternRegistries`、AECS 在场才注册的 `MeteoritePatternProviderRegistrations` |
-| `api` | 14 | **对外稳定面**。给"搬运磁盘"与"供应样板"的第三方模组用，包路径与签名改动等于破坏兼容 |
+| `api` | 15 | **对外稳定面**。给"搬运磁盘"与"供应样板"的第三方模组用，包路径与签名改动等于破坏兼容 |
 | `common` | 1 | capability 注册入口 `AEPatternDiskCapabilities` |
 | `common/logic` | 15 | 纯逻辑。不依赖菜单、屏幕、网络，可在服务端线程之外读懂 |
 | `common/menu` | 4 | 这一层只剩共用骨架：`AbstractPatternDiskTermMenu`、`IPatternDiskTerminalHost`、`ClientActionPayload`、转存器菜单 |
@@ -184,6 +184,8 @@
 
 `api/PatternDiskHostView` 是给「自己也有样板槽」的宿主用的组合视图（自己的行在前、盘内样板在后）：它的调用方在别的模组里，仓库内零引用是预期，别因为「没人用」当死代码删掉。
 
+`api/IPatternDiskUploadTarget` 是这两种视图共有的写入口：`upload` 把样板落到视图形背后的磁盘（规则与 `PatternDiskApi.insert` 同一套，空白样板照扣），`isDiskRow` 报某个行归磁盘还是归宿主自己。门面里只有 `PatternDiskApi.uploadTarget` 一个换出口，`null` 就是「这个视图背后没有磁盘」。行归属的边界只在 `PatternDiskHostView` 里算一次，外层不要用 `size()` 相减复刻。
+
 **序列号（serial）**是终端与机器之间的通用货币：客户端只认序号，不认槽位。`common/menu/DiskIndex.java` 负责"网格里的磁盘槽 ↔ 稳定序列号"这层映射，`common/pattern/DiskSlotVersions.java` 记内容版本快照，用来回答"自上次看过之后变没变"。
 
 ### 2.4 空白样板记账
@@ -257,7 +259,7 @@
 
 取件要先欠后还：先向网络借一张空白样板，再动磁盘。借不到就拒绝取件（`api/BlankPatternSink`）。AE2 样板访问终端的"交换"协议会先清空行、再在放不下时把原样板写回，本模组把这套当成"取出 + 还原"处理。
 
-`api/PatternDiskRemoveInventory.java`（530 行）就是这层可写视图。它有一个已知限制：终端按住空格拖整片区域时，那条循环读到的每个行都是副本，于是会在不收费的情况下白送副本、还把被操作的那一行真的取出来——修它要换掉菜单里的那段循环，在此之前"一行一行取"是唯一划得来的路。
+`api/PatternDiskRemoveInventory.java`（588 行）就是这层可写视图。它有一个已知限制：终端按住空格拖整片区域时，那条循环读到的每个行都是副本，于是会在不收费的情况下白送副本、还把被操作的那一行真的取出来——修它要换掉菜单里的那段循环，在此之前"一行一行取"是唯一划得来的路。
 
 ### 4.3 磁盘清单同步
 

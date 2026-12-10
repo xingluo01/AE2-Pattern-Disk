@@ -37,10 +37,13 @@ import org.slf4j.LoggerFactory;
  * contents re-flow, and the next terminal view (a fresh instance re-scanning the disks) shows the
  * compacted layout.</p>
  *
- * <p>The one write this view accepts is {@link #insertItem}, and only while ExtendedAE Plus is
- * installed (see the extendedae_plus integration): that mod uploads a pattern to a provider by looking for
- * an empty row and writing into it, and for this provider the disks are the only place such a write can
- * land.</p>
+ * <p>Two writes are accepted, and both land on a disk. {@link #insertItem} is the row-scan face: ExtendedAE
+ * Plus uploads a pattern to a provider by looking for an empty row and writing into it, and that is honoured
+ * only while that mod's policy is installed (see the extendedae_plus integration). {@link #upload} is the
+ * direct face, reached through {@link PatternDiskApi#uploadTarget(InternalInventory)}: any caller holding this
+ * view may ask for a pattern to be written, whether or not a policy is installed. For this provider the disks
+ * are the only place either write can land - the provider's pattern inventory is a mirror with no disk behind
+ * it.</p>
  *
  * <p><b>Known limitation: the pattern access terminal's region move.</b> Holding space and clicking a row
  * moves a whole container in one action, and that loop reads every row through {@link #getStackInSlot} while
@@ -60,7 +63,7 @@ import org.slf4j.LoggerFactory;
  * @param onChange       invoked after a real mutation so the provider can persist and rebuild the view
  * @param levelSupplier  resolves the level lazily, for decoding a pattern before it is written to a disk
  */
-public class PatternDiskRemoveInventory implements InternalInventory {
+public class PatternDiskRemoveInventory implements IPatternDiskUploadTarget {
 
     /**
      * Rows this view recently took (blank cost drawn, pattern physically removed, row emptied): the
@@ -179,8 +182,8 @@ public class PatternDiskRemoveInventory implements InternalInventory {
     }
 
     /**
-     * Writes one encoded pattern onto a disk, on behalf of ExtendedAE Plus's "upload pattern to a
-     * provider" button.
+     * Writes one encoded pattern onto a disk, on behalf of a caller that found a free row by scanning the rows
+     * this view offers - today ExtendedAE Plus's "upload pattern to a provider" button.
      *
      * <p>That button looks for an empty row in this view and then writes into it (see {@link #rebuild()}
      * for the rows it sees). The write has to land on a disk: the provider's pattern inventory is only a
@@ -188,9 +191,10 @@ public class PatternDiskRemoveInventory implements InternalInventory {
      * blank pattern the upload frees is returned to the ME network, the same accounting the encoding
      * terminal applies when a player writes a disk by hand.</p>
      *
-     * <p>Honoured only while ExtendedAE Plus is installed, so for every other caller the take path stays
-     * the only way a pattern leaves this view. A simulated call probes the disks and reports as if the
-     * write had happened, without writing and without returning a blank pattern.</p>
+     * <p>Honoured only while {@link ExternalUploadPolicy#isActive()} answers true - i.e. only when the
+     * integration that scans rows is installed - so for every other caller the take path stays the only way
+     * a pattern leaves this view. This is the gate; {@link #upload} is the same write without it, for a caller
+     * that holds the view already.</p>
      *
      * <p>Compatibility shim: its scope and its exit condition are documented on the extendedae_plus
      * integration.</p>
@@ -202,18 +206,32 @@ public class PatternDiskRemoveInventory implements InternalInventory {
      */
     @Override
     public ItemStack insertItem(int index, ItemStack stack, boolean simulate) {
-        // Encoded patterns are single items; a stack of them is not something a disk can store, and taking
-        // it would drop the surplus.
         if (!PatternDiskApi.externalUploadPolicy().isActive()) {
             return stack;
         }
         if (index < 0 || index >= refs.length) {
             return stack; // a row this view no longer has: the caller's snapshot is stale
         }
-        return insertIntoDisks(stack, simulate);
+        return upload(stack, simulate);
     }
 
-    ItemStack insertIntoDisks(ItemStack stack, boolean simulate) {
+    /**
+     * Writes one encoded pattern onto the first disk that accepts it, without asking for a row first.
+     *
+     * <p>This is {@link PatternDiskRemoveInventory}'s half of {@link IPatternDiskUploadTarget#upload} and the
+     * body {@link #insertItem} shares, so the guard order lives once: single item, a resolvable level, room
+     * for the blank pattern the write frees (asked before anything is written), then the disks in slot order.
+     * The policy gate is the caller's business - {@link #insertItem} applies it, this method does not.</p>
+     *
+     * @return {@link ItemStack#EMPTY} when a disk took it, otherwise {@code stack} unchanged
+     */
+    @Override
+    public ItemStack upload(ItemStack stack, boolean simulate) {
+        if (stack == null) {
+            return ItemStack.EMPTY; // nothing to write, and returning null would break the contract above
+        }
+        // Encoded patterns are single items; a stack of them is not something a disk can store, and taking
+        // it would drop the surplus.
         if (stack.isEmpty() || stack.getCount() != 1) {
             return stack;
         }
@@ -227,7 +245,7 @@ public class PatternDiskRemoveInventory implements InternalInventory {
             return stack;
         }
         // The first disk that takes it wins, in slot order: a disk-backed provider decides where a pattern
-        // lands, and the upload path offers no way to say otherwise.
+        // lands, and neither door offers a way to say otherwise.
         for (int slot = 0; slot < diskInventory.size(); slot++) {
             var diskStack = diskInventory.getStackInSlot(slot);
             if (diskStack.isEmpty() || !(diskStack.getItem() instanceof IPatternDisk disk)) {
@@ -253,9 +271,21 @@ public class PatternDiskRemoveInventory implements InternalInventory {
         // Only real writes are worth a line: a simulated probe asks the same question and reports the same
         // "nothing took it", and logging that would put an empty-disk machine on the log for every hover.
         if (!simulate) {
-            LOGGER.warn("An uploaded pattern found no disk to land on and was handed back: {}", stack.getItem());
+            LOGGER.warn("A pattern offered to the disk view found no disk to take it and was handed back: {}",
+                    stack.getItem());
         }
         return stack;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Every row of this view is a disk row, including the one row {@link #rebuild()} adds to advertise
+     * free disk space - there is no host-owned row here to tell apart.</p>
+     */
+    @Override
+    public boolean isDiskRow(int slot) {
+        return slot >= 0 && slot < refs.length;
     }
 
     /**

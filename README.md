@@ -14,8 +14,8 @@ Addons that carry pattern disks or serve the patterns stored on them compile aga
 reachable from `PatternDiskApi` is versioned surface, so assert the version once during setup:
 
 ```java
-if (PatternDiskApi.API_VERSION < 9) {
-    throw new IllegalStateException("AE2 Pattern Disk API 9 is required");
+if (PatternDiskApi.API_VERSION < 10) {
+    throw new IllegalStateException("AE2 Pattern Disk API 10 is required");
 }
 ```
 
@@ -29,6 +29,9 @@ The facade covers what an addon usually needs:
   and kind. The plural form memoizes per contents snapshot; use it when walking a disk repeatedly.
 - `terminalView` — expose slots holding disks as an inventory whose rows are the patterns on those
   disks, the shape AE2's pattern access terminal reads. Server side only.
+- `uploadTarget` — turn a host's terminal inventory into an `IPatternDiskUploadTarget`, whose `upload`
+  writes a pattern onto one of its disks under the same rules as `insert`; `null` when the view has no
+  disks. Its `isDiskRow` says which rows those are. Not gated by `ExternalUploadPolicy`.
 - `diskHosts` / `maxPatterns` — list the disk hosts on a grid, or measure a host's capacity from the
   disks it actually holds.
 - `registerDiskHost` — add a machine from another mod to the encoding terminal's disk list.

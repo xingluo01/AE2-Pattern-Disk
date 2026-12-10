@@ -12,11 +12,16 @@ package io.github.lounode.ae2pattern.api;
  * needs nothing from it: writing onto a disk directly is {@link PatternDiskApi#insert}, which is not
  * gated, and the accounting it owes the network is {@link BlankPatternSink}.</p>
  *
+ * <p>Nor does it gate the door a caller that already holds the view writes through,
+ * {@link IPatternDiskUploadTarget#upload}: this policy answers one question, whether an uploader that scans
+ * for a free row may come in. {@link #NONE} therefore does not mean nothing can be written into a view - it
+ * means nobody may <em>find</em> a row to write into.</p>
+ *
  * @see PatternDiskApi#setExternalUploadPolicy(ExternalUploadPolicy)
  */
 public interface ExternalUploadPolicy {
 
-    /** Nothing uploads through this mod's views - the default until an integration says otherwise. */
+    /** No uploader may write through the row scan - the default until an integration says otherwise. */
     ExternalUploadPolicy NONE = new ExternalUploadPolicy() {
         @Override
         public boolean isActive() {

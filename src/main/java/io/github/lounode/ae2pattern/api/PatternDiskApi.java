@@ -50,6 +50,11 @@ import org.slf4j.LoggerFactory;
  *   <li><b>Serving the disks a machine holds.</b> {@link #terminalView} wraps slots that contain disks
  *       into an inventory whose rows are the patterns <em>on</em> those disks - the shape AE2's pattern
  *       access terminal reads, so the recipes show up there instead of an undecodable disk item.</li>
+ *   <li><b>Writing onto the disks a terminal shows.</b> {@link #uploadTarget} turns a host's terminal
+ *       inventory into an {@link IPatternDiskUploadTarget}, whose {@code upload} lands a pattern on a disk
+ *       behind it under the same rules as {@link #insert} - room, the disk's locked type, the same-result
+ *       exclusion and the blank-pattern accounting. A {@code null} answer means the view has no disks, so it
+ *       is also the question "can I upload here".</li>
  *   <li><b>Listing the disks on a grid.</b> {@link #diskHosts} is the same set the encoding and management
  *       terminals build their lists from.</li>
  *   <li><b>Holding a slot as a disk.</b> {@link IPatternDisk} is the same questions as
@@ -97,35 +102,22 @@ public final class PatternDiskApi {
      * <p>9 added {@link #maxPatterns}, so a host's capacity can be measured from the disks it actually
      * holds instead of assumed from a constant.</p>
      *
-     * <p>10 增加终端库存上传接口，供外部终端显式写入磁盘。</p>
+     * <p>10 added {@link IPatternDiskUploadTarget} and {@link #uploadTarget}, the write door for a terminal
+     * that shows this mod's disks: a pattern is written onto a disk behind the view, not onto the derived copy
+     * the terminal reads. The write itself is the one {@link #insert} already performs, so no rule was
+     * duplicated to open it.</p>
      */
     public static final int API_VERSION = 10;
 
-    /** 判断终端库存是否提供样板磁盘上传入口，空盘也可识别。 */
-    public static boolean supportsTerminalUpload(@Nullable InternalInventory inventory) {
-        return terminalDiskRows(inventory) != null;
-    }
-
-    /** 判断指定终端行是否由磁盘提供。 */
-    public static boolean isTerminalDiskRow(InternalInventory inventory, int slot) {
-        var rows = terminalDiskRows(inventory);
-        return rows != null && slot >= inventory.size() - rows.size() && slot < inventory.size();
-    }
-
     /**
-     * 向终端库存背后的磁盘写入一张编码样板，模拟时不改盘、不结算。
-     * 返回未接收的样板，成功时返回空栈。仅在服务端线程调用。
+     * @param terminalInventory a host's terminal pattern inventory - what a host returns from
+     *                          {@code getTerminalPatternInventory()}, composed or disk-only
+     * @return that same inventory as an upload target, or {@code null} when nothing behind it answers
+     *         {@link IPatternDiskUploadTarget} - i.e. there are no disks whose rows a write could land on
      */
-    public static ItemStack uploadToTerminalDisks(InternalInventory inventory, ItemStack pattern, boolean simulate) {
-        var rows = terminalDiskRows(inventory);
-        return rows == null ? pattern : rows.insertIntoDisks(pattern, simulate);
-    }
-
-    private static @Nullable PatternDiskRemoveInventory terminalDiskRows(@Nullable InternalInventory inventory) {
-        if (inventory instanceof PatternDiskHostView hostView) {
-            inventory = hostView.diskRows();
-        }
-        return inventory instanceof PatternDiskRemoveInventory rows ? rows : null;
+    @Nullable
+    public static IPatternDiskUploadTarget uploadTarget(@Nullable InternalInventory terminalInventory) {
+        return terminalInventory instanceof IPatternDiskUploadTarget target ? target : null;
     }
 
     private static final Logger LOGGER = LoggerFactory.getLogger("ae2_pattern_disk.api");
