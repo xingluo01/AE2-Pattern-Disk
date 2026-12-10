@@ -186,6 +186,8 @@
 
 `api/IPatternDiskUploadTarget` 是这两种视图共有的写入口：`upload` 把样板落到视图形背后的磁盘（规则与 `PatternDiskApi.insert` 同一套，空白样板照扣），`isDiskRow` 报某个行归磁盘还是归宿主自己。门面里只有 `PatternDiskApi.uploadTarget` 一个换出口，`null` 就是「这个视图背后没有磁盘」。行归属的边界只在 `PatternDiskHostView` 里算一次，外层不要用 `size()` 相减复刻。
 
+这条实现关系由编译期守着：两份视图的 `upload` / `isDiskRow` 都带 `@Override`，把 `implements` 摘掉就是四个编译错误，所以不另写守门测试。改这两个方法名或去掉注解，等于把守卫一起拆了。
+
 **序列号（serial）**是终端与机器之间的通用货币：客户端只认序号，不认槽位。`common/menu/DiskIndex.java` 负责"网格里的磁盘槽 ↔ 稳定序列号"这层映射，`common/pattern/DiskSlotVersions.java` 记内容版本快照，用来回答"自上次看过之后变没变"。
 
 ### 2.4 空白样板记账

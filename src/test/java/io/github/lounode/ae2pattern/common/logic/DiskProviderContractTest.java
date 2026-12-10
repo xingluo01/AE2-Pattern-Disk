@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -24,8 +23,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * 交给终端，而那栏对我们是磁盘的派生副本——失去覆写就等于样板访问终端读的是镜像，取走时碰不到磁盘。</li>
  * <li>{@code PatternProviderLogic#getPatternInv()} 本身被本模组覆写成只读视图，第三方上传器写镜像那条路才会被明确
  * 拒绝；覆写一旦消失，写进来的样板又会成为「网络看得见、磁盘里没有」的幻影。</li>
- * <li>两份磁盘视图都实现 {@code IPatternDiskUploadTarget}：接口从 {@code implements} 里掉了不会编译失败，只会让
- * {@code PatternDiskApi.uploadTarget} 恒为 {@code null}，上传入口整条静默消失。</li>
  * </ul>
  *
  * <p>
@@ -85,35 +82,6 @@ class DiskProviderContractTest {
         }
     }
 
-    /**
-     * 两个磁盘视图：只有磁盘行的那个，和把宿主行拼在前面的那个。
-     *
-     * <p>新增第三个视图时加进来——这张表就是「谁能被 {@code uploadTarget} 换出来」的覆盖面。</p>
-     */
-    private static final List<String> DISK_VIEWS = List.of(
-            "io.github.lounode.ae2pattern.api.PatternDiskRemoveInventory",
-            "io.github.lounode.ae2pattern.api.PatternDiskHostView");
-
-    /** 上传能力的形状：接口在、两个方法在、两个视图都实现它。 */
-    private static final String UPLOAD_TARGET = "io.github.lounode.ae2pattern.api.IPatternDiskUploadTarget";
-
-    @Test
-    void everyDiskViewOffersTheUploadTarget() {
-        var target = require(UPLOAD_TARGET);
-
-        assertTrue(hasMethod(target, "upload"),
-                "IPatternDiskUploadTarget 必须留 upload()：门面靠它把视图换成写入口");
-        assertTrue(hasMethod(target, "isDiskRow"),
-                "IPatternDiskUploadTarget 必须留 isDiskRow()：行归属归视图回答，调用方不该自己用 size() 相减复刻边界");
-
-        for (var name : DISK_VIEWS) {
-            var view = require(name);
-            assertTrue(target.isAssignableFrom(view),
-                    name + " 必须继续实现 IPatternDiskUploadTarget：从 implements 里掉出来不会编译失败，"
-                            + "只会让 PatternDiskApi.uploadTarget 永远返回 null，上传入口整条静默消失");
-        }
-    }
-
     @Test
     void saveFormatKeysStayLiteral() {
         var support = require(SUPPORT);
@@ -162,17 +130,6 @@ class DiskProviderContractTest {
         } catch (NoSuchMethodException e) {
             return null;
         }
-    }
-
-    /** @return 声明在 {@code type} 自身、public 且非 static 的同名方法；带不带参都算 */
-    private static boolean hasMethod(Class<?> type, String name) {
-        for (var method : type.getDeclaredMethods()) {
-            var modifiers = method.getModifiers();
-            if (method.getName().equals(name) && Modifier.isPublic(modifiers) && !Modifier.isStatic(modifiers)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static String staticString(Class<?> type, String fieldName) {
