@@ -208,7 +208,7 @@
 
 **镜像样板栏对外只读**：`PatternDiskProviderLogic#getPatternInv()` 返回只读视图（读给副本、写与取全拒、拒绝日志 5 秒冷却），镜像原件留在类内只供重建与清空。原因是第三方上传器可以绕过 `getTerminalPatternInventory()` 直接写镜像（ExtendedAE Plus 按类名子串匹配到自装配供应器后就是这么写的），而镜像里的样板没有任何磁盘背书：网络看得见、磁盘里没有、拆机不掉。
 
-这处覆写删掉不会编译失败，只会静默退回原件。所以四个 Logic（本模组一个 + 三个集成各一份）都在**自己**构造器末尾调 `PatternsFromDisks.verifyMirrorIsReadOnly` 自证一次，只读视图没生效就当场炸。校验不能放基类构造：那时子类字段还没初始化，`getPatternInv()` 必然还是原件，等于误报。
+这处覆写删掉不会编译失败，只会静默退回原件。所以四个 Logic（本模组一个 + 三个集成各一份）都在**自己**构造器末尾调 `PatternsFromDisks.verifyMirrorIsReadOnly` 自证一次，只读视图没生效就当场炸。校验不能放基类构造：那时子类字段还没初始化，`getPatternInv()` 必然还是原件，等于误报。判据方向由 `MirrorReadOnlyGuardTest` 钉住；「四个构造器都调了」这条只能靠审读——真 new 一个 Logic 要 MC 注册表，纯 JUnit 起不来，NeoForge 的 `Bootstrap` 又要 FML 的 mod 加载表，只有实机启动拿得到。
 
 **自装配变体**：`MeteoritePatternProviderBlockEntity` 配 `SelfAssemblingPatternDiskProviderLogic`（378 行），能在供应器内部直接做完的合成不往外推。它整套注册在 `MeteoritePatternProviderRegistrations.java` 里，条件是 AE2 Crystal Science 在场（软依赖入口 `integration/ae2cs/AecsSoftDep.java`）。面板形态 `common/part/MeteoritePatternProviderPart.java` 共用同一份宿主契约与逻辑，自己只多一件事：自装配产物的回送由服务端的世界 tick 事件驱动（部件没有方块实体那种每 tick 回调，而网格的 `IGridTickable` 服务槽归 AE2 的供应器逻辑），贴附面顶替「推入方向」里的方位参照也已收进面板基类。
 
