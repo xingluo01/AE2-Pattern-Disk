@@ -23,8 +23,8 @@ import net.minecraft.world.item.ItemStack;
  * （{@link #effectiveCapacity()}），结清的方式是往这张盘写样板时把省下的那把空白优先抵债，或由磁盘所在机器从
  * 网络补扣（见 {@code DiskHostSupport#settleDebt}）。债挂在盘上、跟着盘走：盘被销毁，债也就没了。</p>
  *
- * <p>上限永远留至少一个位置（{@code max(1, capacity - debt)}）：债再大也不必把盘锁死，否则"写一张样板来抵债"这条
- * 唯一能自助结清的路也会被自己的上限堵住。</p>
+ * <p>上限按标称容量直接减债（{@code max(0, capacity - debt)}），欠满就是 0 格：垫出去的空白本来就是网络的，
+ * 债由所在机器从网络补扣结清，不需要靠"留一格还能写"来自助。</p>
  *
  * <p>The {@code type} is the resource id of the AE2 encoded pattern item this disk is locked to
  * (e.g. {@code ae2:crafting_pattern}). An empty disk has {@code null} type until the first pattern
@@ -107,10 +107,10 @@ public record PatternDiskContents(
     }
 
     /**
-     * 这张盘现在能装几张：标称容量减去欠的空白样板，但至少留一张。
+     * 这张盘现在能装几张：标称容量减去欠的空白样板，可以是 0（欠满就装不下了）。
      *
-     * <p>留一张是为了不把盘锁死——债抵满了还得能写一张样板进来（写盘省下的空白优先抵债），否则这张盘除了拆掉没有
-     * 别的出路。</p>
+     * <p>欠满时这张盘暂时写不进样板，债由所在机器从网络补扣来还；网络一直补不上就一直是 0 格。垫出去的空白本来
+     * 就是网络的，所以不需要留一格给玩家自助。</p>
      */
     public int effectiveCapacity() {
         return effectiveCapacity(capacity, debt);
