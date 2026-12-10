@@ -11,6 +11,7 @@
 - 靠"先找一个空行、再往里写"完成上传的设备（如扩展样板终端）仍可往这些机器写样板：机器给出一格**恒空**的上传落点，读不到也取不走盘上样板，只接写
 - **附属模组接口变更**：`terminalView` 与它背后的三个视图类（`PatternDiskTerminalView` / `PatternDiskRemoveInventory` / `PatternDiskHostView`）删除，改为 `blankPatternSink`（`NetworkBlankPatternSink`）只提供网络记账；`API_VERSION` 升到 13
 - 新增**俄语（`ru_ru`）翻译**：社区贡献（@Argonas24）起稿，已补齐至与英文文案同量级，键集、顺序与 `%s`/`%d` 占位符逐条对齐
+- 新增**繁体中文（台湾 `zh_tw`、香港 `zh_hk`）**：按各自用词习惯区分（磁碟/網路/儲存/執行緒 与 磁碟/網絡/儲存/線程），`tick` 统一作「刻」，键集与简体一致
 
 ### 修复
 
