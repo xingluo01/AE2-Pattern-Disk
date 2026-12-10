@@ -82,6 +82,14 @@ public abstract class AbstractDiskPatternProviderBlockEntity<L extends PatternPr
         return disks.getDiskInventory();
     }
 
+    /**
+     * 终端视图来自本机磁盘栏，不是镜像：镜像出来的样板只在网络上参与合成，不进任何磁盘终端。
+     *
+     * <p>方法体只是委托磁盘栏，<b>覆写本身是一道编译期断言</b>：AE2 的默认实现把镜像样板栏交给终端，签名一改名
+     * 这里就失去覆盖、编译直接失败，而不是让样板访问终端静默读到镜像（取走时不碰磁盘）。断言只留这一处，
+     * 子类不再各写一份空壳。</p>
+     */
+    @Override
     public InternalInventory getTerminalPatternInventory() {
         return disks.getTerminalPatternInventory();
     }

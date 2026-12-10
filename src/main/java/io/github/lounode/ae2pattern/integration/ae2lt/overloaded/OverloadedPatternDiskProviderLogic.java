@@ -45,6 +45,7 @@ public class OverloadedPatternDiskProviderLogic extends OverloadedPatternProvide
         this.diskInventorySupplier = diskInventorySupplier;
         this.patternInventory = super.getPatternInv();
         this.readOnlyPatternInv = new ReadOnlyPatternInventory(this.patternInventory);
+        PatternsFromDisks.verifyMirrorIsReadOnly(getPatternInv(), patternInventory);
     }
 
     @Override

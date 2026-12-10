@@ -4,7 +4,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.state.BlockState;
 
-import appeng.api.inventories.InternalInventory;
 import appeng.blockentity.ServerTickingBlockEntity;
 
 import io.github.lounode.ae2pattern.MeteoritePatternProviderRegistrations;
@@ -38,15 +37,6 @@ public class MeteoritePatternProviderBlockEntity
     @Override
     protected Item item() {
         return MeteoritePatternProviderRegistrations.ITEM.get();
-    }
-
-    /**
-     * 显式覆写只为一件事：给这个签名加一道编译期断言。AE2 的默认实现把<b>镜像样板栏</b>交给终端，而这里的镜像只是
-     * 磁盘的副本——本方法一旦因接口改名而失去覆盖，样板访问终端会静默读到镜像（取走时不碰磁盘）。实现仍在基类。
-     */
-    @Override
-    public InternalInventory getTerminalPatternInventory() {
-        return super.getTerminalPatternInventory();
     }
 
     /**

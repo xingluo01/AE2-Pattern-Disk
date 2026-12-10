@@ -136,6 +136,7 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
         this.pushTargets = new ProviderPushTargets(hostServices, settings);
         this.pending = new ProviderPendingBatches(hostServices);
         this.extraction = new ProviderExtraction(hostServices, settings);
+        PatternsFromDisks.verifyMirrorIsReadOnly(getPatternInv(), mirror);
     }
 
     /**

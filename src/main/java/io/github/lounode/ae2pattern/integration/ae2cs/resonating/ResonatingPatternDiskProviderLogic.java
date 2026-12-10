@@ -121,6 +121,7 @@ public class ResonatingPatternDiskProviderLogic extends ResonatingPatternProvide
         this.diskInventorySupplier = diskInventorySupplier;
         this.patternInventory = super.getPatternInv();
         this.readOnlyPatternInv = new ReadOnlyPatternInventory(this.patternInventory);
+        PatternsFromDisks.verifyMirrorIsReadOnly(getPatternInv(), patternInventory);
     }
 
     // ---- 产物抽取（本类接管，父类的 doPullWork 不用） -------------------------

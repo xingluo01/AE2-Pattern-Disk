@@ -3,7 +3,6 @@ package io.github.lounode.ae2pattern.common.block.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
 
-import appeng.api.inventories.InternalInventory;
 import net.minecraft.world.level.block.state.BlockState;
 
 import io.github.lounode.ae2pattern.AEPatternRegistries;
@@ -32,15 +31,5 @@ public class MarkedPatternDiskProviderBlockEntity
     @Override
     protected Item item() {
         return AEPatternRegistries.ITEM_MARKED_PROVIDER.get();
-    }
-
-    /**
-     * 终端视图来自本机磁盘栏（0 槽），不是镜像：镜像出来的样板只在网络上参与合成，不进任何磁盘终端。
-     *
-     * <p>方法体走基类；这次显式覆写同时是一道编译期断言，接口改名时不会静默回落到 AE2 的默认实现。</p>
-     */
-    @Override
-    public InternalInventory getTerminalPatternInventory() {
-        return super.getTerminalPatternInventory();
     }
 }
