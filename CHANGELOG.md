@@ -12,6 +12,10 @@
 
 - 修复**闪电科技与批处理装配室**里的欠债磁盘还不清、上限不恢复的问题
 
+### English
+
+- Fixed **pattern disk debts never being settled in Lightning Tech and Batch Assembler machines**, which kept capacity reduced
+
 ## [0.9.16] - 2026-12-11
 
 ### 新增
