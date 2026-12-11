@@ -265,13 +265,24 @@ public final class DiskHostSupport implements InternalInventoryHost {
     /**
      * 从网络补扣欠账：槽里每张欠着空白样板的盘，还一张。返回这次一共结清了几张。
      *
-     * <p>这是债唯一的"自然消失"途径，由宿主按秒调用（见供应器方块实体的服务端 tick）。网络里没有空白样板时
-     * 什么都不做，债继续挂在那张盘上、继续占它的上限。</p>
+     * <p>这是债唯一的"自然消失"途径，由宿主按秒调用：方块形态在自己的服务端 tick 里，面板形态在
+     * {@code pumpLogic} 里，闪电科技与批处理装配室在各自的 ticker 里。网络里没有空白样板时什么都不做，
+     * 债继续挂在那张盘上、继续占它的上限。</p>
      */
     public int settleDebt() {
+        return settleDebt(diskInventory, blankPatternSink);
+    }
+
+    /**
+     * 从 {@code sink} 逐张补扣 {@code disks} 里每张欠着空白样板的盘，返回这次一共结清了几张。
+     *
+     * <p>结清规则只有这一份。持盘的宿主 tick 各不相同——方块与面板各有一处，闪电科技的两种挂在它自己的
+     * 静态 ticker 上，批处理装配室挂在自己的网格 tick 上——谁有 tick 谁按秒调一次，别处不要再写一遍。</p>
+     */
+    public static int settleDebt(InternalInventory disks, BlankPatternSink sink) {
         int settled = 0;
-        for (int slot = 0; slot < diskInventory.size(); slot++) {
-            var stack = diskInventory.getStackInSlot(slot);
+        for (int slot = 0; slot < disks.size(); slot++) {
+            var stack = disks.getStackInSlot(slot);
             if (stack.isEmpty() || !(stack.getItem() instanceof IPatternDisk disk)) {
                 continue;
             }
@@ -282,7 +293,7 @@ public final class DiskHostSupport implements InternalInventoryHost {
             // 一张一张走：网络只收得下一部分时，结清多少算多少。
             var before = contents;
             while (contents.debt() > 0) {
-                if (!blankPatternSink.drawBlankPatterns(1)) {
+                if (!sink.drawBlankPatterns(1)) {
                     break;
                 }
                 contents = contents.repayOne();
@@ -295,7 +306,7 @@ public final class DiskHostSupport implements InternalInventoryHost {
             }
             var updated = stack.copy();
             updated.set(io.github.lounode.ae2pattern.AEPatternRegistries.DISK_CONTENTS.get(), contents);
-            diskInventory.setItemDirect(slot, updated);
+            disks.setItemDirect(slot, updated);
         }
         return settled;
     }

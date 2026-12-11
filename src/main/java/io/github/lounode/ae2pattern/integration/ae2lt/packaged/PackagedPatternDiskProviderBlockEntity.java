@@ -87,6 +87,19 @@ public class PackagedPatternDiskProviderBlockEntity extends PackagedPatternProvi
 
     // ---- 生命周期 -----------------------------------------------------------
 
+    /**
+     * 上游封包供应器的 ticker 是父类的静态方法，子类没有 override 位置，注册时改绑这一个：先跑上游，
+     * 再按秒把盘上的债从本机所在网络补扣掉。无线版是子类，也用同一条。
+     *
+     * <p>不改绑的话，这类机器里的欠债盘永远还不清：债挂在盘上、上限一直缩水，容器又因为欠账拒绝取盘。</p>
+     */
+    public static void tick(Level level, BlockPos pos, BlockState state, PackagedPatternDiskProviderBlockEntity be) {
+        com.moakiee.ae2lt.packaged.patternprovider.StablePatternProviderBlockEntity.serverTick(level, pos, state, be);
+        if (level.getGameTime() % 20 == 0) {
+            be.disks.settleDebt();
+        }
+    }
+
     @Override
     public void onLoad() {
         super.onLoad();

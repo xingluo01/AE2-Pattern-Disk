@@ -44,6 +44,7 @@ import appeng.util.inv.filter.IAEItemFilter;
 
 import io.github.lounode.ae2pattern.api.IPatternDiskHost;
 import io.github.lounode.ae2pattern.api.PatternDiskApi;
+import io.github.lounode.ae2pattern.common.logic.DiskHostSupport;
 
 import io.github.lounode.ae2pattern.AEPatternRegistries;
 import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
@@ -424,7 +425,34 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
 
     @Override
     public TickRateModulation tickingRequest(IGridNode node, int ticksSinceLastCall) {
-        return runner.tickingRequest();
+        settleDiskDebtIfDue();
+        var modulation = runner.tickingRequest();
+        // 有盘欠着账就别睡：补扣挂在这台机器自己的 tick 上，睡着了没人叫它，债会一直挂着。
+        // 槽位一有变动 onChangeInventory 会 alertTicker，所以「睡着的机器里刚欠上账」也能被叫醒。
+        return hasIndebtedDisk() ? TickRateModulation.IDLE : modulation;
+    }
+
+    /**
+     * 盘槽里的债从本机所在网络补扣。
+     *
+     * <p>本机不是 {@code DiskHostSupport} 的宿主（见 {@link DiskInventory}），但它的盘同样会被终端与适配设备
+     * 记账：这里不结，欠债的盘就永远还不清、上限一直缩水，而盘槽又因为欠账拒绝取出，只剩毁块一条路。</p>
+     */
+    private void settleDiskDebtIfDue() {
+        var level = getLevel();
+        if (level == null || level.getGameTime() % 20 != 0) {
+            return;
+        }
+        DiskHostSupport.settleDebt(diskInv, PatternDiskApi.blankPatternSink(() -> getMainNode().getGrid(), this));
+    }
+
+    private boolean hasIndebtedDisk() {
+        for (int slot = 0; slot < diskInv.size(); slot++) {
+            if (PatternDiskApi.isIndebted(diskInv.getStackInSlot(slot))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @see BatchOutputDelivery#cancelAndReturnContents() */

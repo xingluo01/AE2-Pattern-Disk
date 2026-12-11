@@ -57,7 +57,7 @@ public final class OverloadedPatternDiskProviderRegistrations {
                     OverloadedPatternDiskProviderBlockEntity.class,
                     BE.get(),
                     null,
-                    com.moakiee.ae2lt.blockentity.OverloadedPatternProviderBlockEntity::serverTick);
+                    OverloadedPatternDiskProviderBlockEntity::tick);
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(BE.get(), ITEM.get());
         }));
     }

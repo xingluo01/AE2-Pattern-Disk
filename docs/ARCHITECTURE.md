@@ -200,9 +200,11 @@
 从网络补扣把债还掉，上限自己涨回来——不需要靠"留一格还能写"给玩家留台阶。结清有两条：
 
 - 写盘时省下的那张空白优先抵债（`PatternDiskApi#writeAndCharge` 里，抵债不生成物品、也不占网络存储）；
-- 盘所在的机器每秒从网络补扣一张：方块形态由供应器方块实体的 `serverTick` 驱动，面板形态挂在
-  `AbstractDiskPatternProviderPart#pumpLogic` 的同一条节拍上（部件没有方块实体 tick，漏了这一句面板上的债永远还不掉，
-  而欠债的容器又挖不动、拆不掉）。
+- 盘所在的机器每秒从网络补扣一张，规则只有一份（`DiskHostSupport#settleDebt(InternalInventory, BlankPatternSink)`），
+  每个持盘宿主在自己的 tick 上调一次：方块形态在供应器方块实体的 `serverTick`，面板形态在
+  `AbstractDiskPatternProviderPart#pumpLogic`（部件没有方块实体 tick），闪电科技的过载与封包（含无线）在
+  注册时改绑的静态 ticker 上，批处理装配室在自己的网格 tick 上。**新加一个持盘宿主就必须给它接一条**，
+  漏掉的宿主里债永远还不清、上限一直缩水，而容器又锁着盘。
 
 取走本身的闸口在自建终端里（见 §4.2）：网络与终端槽都拿不出空白样板时直接拒绝，欠账只在"闸口说拿得出、真扣的时候没了"这种竞态下兜底。
 公开的 `PatternDiskApi#removeAt` 同样按"取走"记账（API 14）：删除不付账就记债，堵住"读副本 + 删盘上那条"的白嫖路径。
@@ -213,7 +215,7 @@
 - 破坏守卫（`DebitedDiskGuard`）：左键、扳手、爆炸三条路都查，**并且对外挂部件遍历六面 + 中心**——
   只查"被点的那一面"时，挖走承载面板的线缆或炸掉它会连带部件一起掉落，盘上的债就跟着走了；
 - 批处理装配室的盘槽（`BatchAssemblerBlockEntity.DiskInventory`）不收也不放欠债的盘：那台机器不是
-  `DiskHostSupport` 的宿主，没有每秒补扣，盘进去就再也出不来。
+  `DiskHostSupport` 的宿主，补扣由它自己在 `tickingRequest` 里按秒调，锁是第二道。
 
 ---
 

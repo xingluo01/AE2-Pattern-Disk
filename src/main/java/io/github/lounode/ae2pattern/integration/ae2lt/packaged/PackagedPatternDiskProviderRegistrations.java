@@ -84,9 +84,8 @@ public final class PackagedPatternDiskProviderRegistrations {
                     (net.minecraft.world.level.block.entity.BlockEntityType) BE.get(),
                     null,
                     (net.minecraft.world.level.block.entity.BlockEntityTicker) (level, pos, state, be) ->
-                            com.moakiee.ae2lt.packaged.patternprovider.StablePatternProviderBlockEntity.serverTick(
-                                    level, pos, state,
-                                    (com.moakiee.ae2lt.packaged.patternprovider.StablePatternProviderBlockEntity) be));
+                            PackagedPatternDiskProviderBlockEntity.tick(level, pos, state,
+                                    (PackagedPatternDiskProviderBlockEntity) be));
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(BE.get(), ITEM.get());
 
             // 无线方块的泛型绑定的是父类实体类型，而实体本身是子类；运行时由 BE 类型自己的工厂创建，
@@ -98,9 +97,8 @@ public final class PackagedPatternDiskProviderRegistrations {
                     (net.minecraft.world.level.block.entity.BlockEntityType) BE_WIRELESS.get(),
                     null,
                     (net.minecraft.world.level.block.entity.BlockEntityTicker) (level, pos, state, be) ->
-                            com.moakiee.ae2lt.packaged.patternprovider.StablePatternProviderBlockEntity.serverTick(
-                                    level, pos, state,
-                                    (com.moakiee.ae2lt.packaged.patternprovider.StablePatternProviderBlockEntity) be));
+                            PackagedPatternDiskProviderBlockEntity.tick(level, pos, state,
+                                    (PackagedPatternDiskProviderBlockEntity) be));
             appeng.blockentity.AEBaseBlockEntity.registerBlockEntityItem(BE_WIRELESS.get(), ITEM_WIRELESS.get());
         }));
     }

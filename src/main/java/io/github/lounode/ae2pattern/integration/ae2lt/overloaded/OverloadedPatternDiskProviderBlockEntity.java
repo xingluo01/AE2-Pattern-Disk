@@ -82,6 +82,20 @@ public class OverloadedPatternDiskProviderBlockEntity extends OverloadedPatternP
 
     // ---- 生命周期 -----------------------------------------------------------
 
+    /**
+     * 上游过载供应器的 ticker 是父类的静态方法，子类没有可以 override 的位置，只能在注册时改绑这一个：
+     * 先跑上游，再按秒把盘上的债从本机所在网络补扣掉。
+     *
+     * <p>漏了这一步，这台机器里的欠债盘就永远还不清：债挂在盘上、上限一直缩水，而容器又因为欠账拒绝取盘，
+     * 最后只剩毁块一条路。</p>
+     */
+    public static void tick(Level level, BlockPos pos, BlockState state, OverloadedPatternDiskProviderBlockEntity be) {
+        OverloadedPatternProviderBlockEntity.serverTick(level, pos, state, be);
+        if (level.getGameTime() % 20 == 0) {
+            be.disks.settleDebt();
+        }
+    }
+
     @Override
     public void onLoad() {
         super.onLoad();

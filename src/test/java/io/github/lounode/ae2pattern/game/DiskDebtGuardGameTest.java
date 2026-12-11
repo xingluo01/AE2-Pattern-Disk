@@ -20,6 +20,7 @@ import io.github.lounode.ae2pattern.api.PatternDiskApi;
 import io.github.lounode.ae2pattern.api.VirtualPatternAccess;
 import io.github.lounode.ae2pattern.common.block.entity.PatternDiskProviderBlockEntity;
 import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
+import io.github.lounode.ae2pattern.common.logic.DiskHostSupport;
 
 /**
  * 欠账与上传落点的运行时断言：这两条规则都落在真方块实体或真磁盘组件上，纯 JUnit 摸不到。
@@ -122,6 +123,26 @@ public final class DiskDebtGuardGameTest {
         PatternDiskApi.removeAt(disk, 99);
         var unchanged = PatternDiskApi.contents(disk);
         h.assertTrue(unchanged.debt() == 1 && unchanged.patterns().isEmpty(), "越界删除应原样返回");
+        h.succeed();
+    }
+
+    /** 补扣把债从网络一张张还掉，还完这张盘的上限就恢复；网络拿不出时盘一个字节都不动。 */
+    @GameTest(template = "empty")
+    public static void settlementRepaysDebtFromNetwork(GameTestHelper h) {
+        var provider = provider(h);
+        provider.getDiskInventory().setItemDirect(0, indebtedDisk(h));
+
+        h.assertTrue(DiskHostSupport.settleDebt(provider.getDiskInventory(), count -> false) == 0,
+                "网络拿不出空白样板时不该结清");
+        h.assertTrue(PatternDiskApi.debt(provider.getDiskInventory().getStackInSlot(0)) == 1,
+                "拿不出时债应原样留着");
+
+        h.assertTrue(DiskHostSupport.settleDebt(provider.getDiskInventory(), count -> true) == 1,
+                "网络拿得出时应结清 1 张");
+        var contents = PatternDiskApi.contents(provider.getDiskInventory().getStackInSlot(0));
+        h.assertTrue(contents.debt() == 0, "债应清零，实际欠 " + contents.debt());
+        h.assertTrue(contents.effectiveCapacity() == contents.capacity(),
+                "债清完后上限应恢复到标称容量：" + contents.effectiveCapacity() + " / " + contents.capacity());
         h.succeed();
     }
 
