@@ -51,7 +51,8 @@ import org.slf4j.LoggerFactory;
  *   <li><b>虚拟样板（推荐入口）。</b> {@link VirtualPatternAccess} 是读写"盘上样板"的唯一入口：它自己判欠账与
  *       闸口自己记账，调用方不必知道债务细节。本模组自己的宿主对外只交出一格恒空的上传落点
  *       （{@link #uploadTarget}），不把盘上样板交给任何外来终端——需要适配的设备应改调
- *       {@code VirtualPatternAccess}，而不是自建视图。</li>
+ *       {@code VirtualPatternAccess}，而不是自建视图。终端视图这条路（{@link #terminalView}）仍为二进制兼容留着，
+ *       给按 12 版及更早编译的附属用（NEO ECO 就是其中之一），本模组已不再把它的行交给 AE2。</li>
  *   <li><b>记账到网络。</b> {@link #blankPatternSink} 给出一个挂在宿主所在网络上的 {@link BlankPatternSink}，
  *       自建宿主与外部适配都能用它完成 {@link #insert} / {@link VirtualPatternAccess} 的空白样板记账。</li>
  *   <li><b>Listing the disks on a grid.</b> {@link #diskHosts} is the same set the encoding and management
@@ -122,8 +123,14 @@ public final class PatternDiskApi {
      * <p>14 给 {@link #removeAt} 改了语义：以前只删不记账，配上 {@link VirtualPatternAccess#patterns} 取副本
      * 就能不付一张空白样板拿到样板；现在删除即"取走"，记成盘上的债（上限随之缩小、容器随之收回存储接口）。
      * 要按正规顺序付账取走，用 {@link VirtualPatternAccess#take}。</p>
+     *
+     * <p>15 把 13 删掉的 {@link #terminalView} 与它背后的三个视图类（{@link PatternDiskTerminalView}、
+     * {@link PatternDiskRemoveInventory}、{@link PatternDiskHostView}）原样放了回来。13 那一步是错的：附属并不
+     * 按 {@code API_VERSION} 判断兼容，而是按方法名与参数个数探测，缺一个 {@code terminalView} 就整套集成下线
+     * （NEO ECO AE Extension 21.3.0 正是如此，结果它两台持盘机器连样板磁盘都收不进去）。这三个类自 11 起就
+     * 只是二进制兼容面，本模组自己的宿主不再用它们。</p>
      */
-    public static final int API_VERSION = 14;
+    public static final int API_VERSION = 15;
 
     /**
      * @param terminalInventory a host's terminal pattern inventory - what a host returns from
@@ -406,6 +413,43 @@ public final class PatternDiskApi {
      */
     public static BlankPatternSink blankPatternSink(Supplier<IGrid> grid, IActionHost machine) {
         return new NetworkBlankPatternSink(grid, machine);
+    }
+
+    /**
+     * Wraps slots that hold pattern disks into a view whose rows are the patterns on those disks.
+     *
+     * <p><b>只给按 12 版及更早编译的附属用（二进制兼容面），本模组自己的宿主不再交这份视图。</b>从 11 版起，
+     * 本模组把"网络拿不出空白样板"改成了盘上的债，而这份视图不认债：它取走一张只判网络有没有空白样板，
+     * 拿不出就拒绝。新代码要取走盘上样板请走 {@link VirtualPatternAccess#take}；要一格上传落点请用
+     * {@link #uploadTarget}。</p>
+     *
+     * <p>这里仍然给出完整实现，而不是空壳：附属既可能拿 {@code view()} 的行数当槽数，也可能拿
+     * {@link PatternDiskHostView#of} 把自家行并进来，交空栏会让它们显示错位或直接崩。NEO ECO AE Extension
+     * 21.3.0 就是这样用的。</p>
+     *
+     * <p>Exposing the slots directly would show a player an undecodable disk item; this view expands it,
+     * charges a blank pattern from the network for every pattern taken and removes that recipe from its
+     * disk. The returned view caches its row layout, so call {@link PatternDiskTerminalView#invalidate()}
+     * when the disks change.</p>
+     *
+     * <p>Its write path (a pattern being uploaded onto a disk) first checks that the network can take the
+     * blank pattern that write frees, and <b>refuses the write</b> when it cannot - so an upload can fail
+     * for a full or offline network, and the pattern stays with the caller instead of the blank pattern
+     * being lost.</p>
+     *
+     * @param diskSlots  the slots holding pattern disks (slots holding anything else are ignored). The
+     *                   view writes back through {@code setItemDirect} whenever a pattern is taken,
+     *                   uploaded or rolled back, so the inventory must actually persist writes
+     * @param grid       resolves the attached grid, used to draw and return blank patterns
+     * @param machine    the host, used as the action source for that accounting
+     * @param onChanged  invoked after a real mutation so the host can persist and rebuild
+     * @param level      resolves the level, needed to decode a pattern before it is written to a disk
+     *
+     * @apiNote Server-side only: a grid is a server concept, so a client-side call has nothing to attach to.
+     */
+    public static PatternDiskTerminalView terminalView(InternalInventory diskSlots, Supplier<IGrid> grid,
+            IActionHost machine, Runnable onChanged, Supplier<Level> level) {
+        return new PatternDiskTerminalView(diskSlots, grid, machine, onChanged, level);
     }
 
     /**

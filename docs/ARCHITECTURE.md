@@ -34,7 +34,7 @@
 | 包 | 文件数 | 职责 |
 |---|---:|---|
 | （根包） | 3 | 模组入口 `AE2PatternDisk`、注册表 `AEPatternRegistries`、AECS 在场才注册的 `MeteoritePatternProviderRegistrations` |
-| `api` | 15 | **对外稳定面**。给"搬运磁盘"与"供应样板"的第三方模组用，包路径与签名改动等于破坏兼容 |
+| `api` | 18 | **对外稳定面**。给"搬运磁盘"与"供应样板"的第三方模组用，包路径与签名改动等于破坏兼容 |
 | `common` | 1 | capability 注册入口 `AEPatternDiskCapabilities` |
 | `common/logic` | 15 | 纯逻辑。不依赖菜单、屏幕、网络，可在服务端线程之外读懂 |
 | `common/menu` | 4 | 这一层只剩共用骨架：`AbstractPatternDiskTermMenu`、`IPatternDiskTerminalHost`、`ClientActionPayload`、转存器菜单 |
@@ -309,6 +309,12 @@
 对着同一格还有一套**显式接口**（PR #7 那三条，落地在新视图上）：`supportsTerminalUpload(inv)` 问"这栏能不能写盘"、
 `isTerminalDiskRow(inv, slot)` 问"这一行背后是不是盘"、`uploadToTerminalDisks(inv, pattern, simulate)` 直接写盘；
 已经握着视图的调用方走这一套，不必先找空行。`PatternDiskApi#uploadTarget(inv)` 现在返回的就是这格落点。
+
+**二进制兼容面（只给按 12 版及更早编译的附属）**：`api/PatternDiskTerminalView.java`、
+`api/PatternDiskRemoveInventory.java` 与 `api/PatternDiskHostView.java` 仍在，`PatternDiskApi#terminalView` 也仍在。
+它们不是本模组的路，是附属的路：附属按"方法名 + 参数个数"探测入口，缺一个就整套集成下线（NEO ECO 21.3.0 探测
+`terminalView`，0.9.16 删掉后它连样板磁盘都收不进样板总线与大型工作站接口）。这套视图不认欠账——取走只判网络
+有没有空白样板，拿不出就拒绝，新代码仍走 `VirtualPatternAccess`。
 
 **防护缺口与兜底**：左键挖掘、扳手潜行拆除由 `common/logic/DebitedDiskGuard.java` 取消（方块与面板部件都认），
 爆炸时把这一格从 `ExplosionEvent.Detonate` 的波及列表里摘掉。真被绕过去（别的模组直接写槽、命令）时不再留副本：
