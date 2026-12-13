@@ -6,6 +6,16 @@
 
 本文件只留**已发布**的版本；待发的改动累积在 [CHANGELOG_UNRELEASED.md](CHANGELOG_UNRELEASED.md)，发版时整段并入。
 
+## [0.9.18] - 2026-12-13
+
+### 修复
+
+- 修复**样板磁盘**无法放进 NEO ECO 的样板总线与大型工作站接口的问题
+
+### English
+
+- Fixed **pattern disks** not being insertable into NEO ECO's pattern bus and large workstation interface
+
 ## [0.9.17] - 2026-12-11
 
 ### 修复
