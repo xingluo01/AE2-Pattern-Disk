@@ -316,6 +316,12 @@
 `terminalView`，0.9.16 删掉后它连样板磁盘都收不进样板总线与大型工作站接口）。这套视图不认欠账——取走只判网络
 有没有空白样板，拿不出就拒绝，新代码仍走 `VirtualPatternAccess`。
 
+**ECO 混入的耦合点**：NEO ECO 除了探测入口，还用 mixin 混进本模组（`mixins/ae2_pattern_disk/`），其中
+`DiskHostSupportMixin` 要在构造末尾给磁盘栏装一个过滤器。它原先 `@Shadow` 那个私有字段，0.9.16 把字段声明类型
+从 `AppEngInternalInventory` 换成 `GuardedDiskInventory` 后描述符对不上，**放弃混入应用、放下第一台供应器即崩**
+（已在 ECO PR #214 改为调用 `getDiskInventory()`）。因此 `getDiskInventory()` 的名字与返回类型（`AppEngInternalInventory`）
+属于协议的一部分：磁盘栏的字段类型、字段名随便改，这个访问器不能改名也不能换返回类型。
+
 **防护缺口与兜底**：左键挖掘、扳手潜行拆除由 `common/logic/DebitedDiskGuard.java` 取消（方块与面板部件都认），
 爆炸时把这一格从 `ExplosionEvent.Detonate` 的波及列表里摘掉。真被绕过去（别的模组直接写槽、命令）时不再留副本：
 盘离开容器，账跟着盘走，容器不再有可取的存储接口，绕过去也没有别的出口。活塞推动与命令覆盖不拦——防护的目标是
