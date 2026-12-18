@@ -1,15 +1,16 @@
 package io.github.lounode.ae2pattern.common.pattern;
 
 /**
- * ME样板转存器的工作模式。
+ * ME样板转存器「将样板导入样板磁盘」方向下的三种子模式。
  *
- * <p>两种模式决定输入槽的处理方式：</p>
  * <ul>
- *   <li>{@link #STORE} 样板存储：把编码样板提取到磁盘；把有内容磁盘中的配方<b>移动</b>到右侧目标磁盘（源盘被清空）。</li>
- *   <li>{@link #COPY} 样板复写：把有内容磁盘中的配方<b>复制</b>到右侧目标磁盘（源盘内容保留）。</li>
+ *   <li>{@link #COPY} 复制：把左侧唯一一张样板磁盘的配方复制到右侧样板磁盘，源盘内容保留。</li>
+ *   <li>{@link #TRANSFER} 转存：把左侧的编码样板转存到右侧样板磁盘，每写入一张向输出槽放一张空白样板。</li>
+ *   <li>{@link #IMPORT} 导入：在转存的基础上，还会从 ME 网络抽取样板与配方写入右侧样板磁盘。</li>
  * </ul>
  */
 public enum TransferMode {
-    STORE,
     COPY,
+    TRANSFER,
+    IMPORT,
 }

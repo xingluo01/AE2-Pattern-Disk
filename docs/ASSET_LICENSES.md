@@ -28,7 +28,6 @@ This mod is an addon for **[Applied Energistics 2](https://github.com/AppliedEne
 | `assets/ae2_pattern_disk/textures/part/monitor_sides.png` | `assets/ae2/textures/part/monitor_sides.png` |
 | `assets/ae2_pattern_disk/textures/part/monitor_back.png` | `assets/ae2/textures/part/monitor_back.png` |
 | `assets/ae2_pattern_disk/textures/part/monitor_colored.png` | `assets/ae2/textures/part/monitor_colored.png` |
-| `assets/ae2_pattern_disk/textures/part/pattern_disk_provider.png` | `assets/ae2/textures/part/pattern_provider.png` |
 | `assets/ae2_pattern_disk/textures/part/pattern_disk_provider_back.png` | `assets/ae2/textures/part/pattern_provider_back.png` |
 | `assets/ae2_pattern_disk/textures/part/pattern_disk_provider_sides.png` | `assets/ae2/textures/part/pattern_provider_sides.png` |
 | `assets/ae2_pattern_disk/textures/part/pattern_disk_provider_sides_status.png` | `assets/ae2/textures/part/monitor_sides_status.png` |
@@ -109,9 +108,9 @@ model is used is driven by the block's `powered` state, mirroring AE2's IO port:
 is online, so the glow means "connected and powered", not "currently crafting". The remaining model
 JSON files referencing `ae2:*` parents (`display_base`, `display_off`, `cable_interface`) are derivative
 works of AE2's model files as well. `models/part/pattern_disk_provider_base.json` copies the panel
-geometry of AE2's `part/pattern_provider_base` (by Sea_Kerman), and
-`models/item/cable_pattern_disk_provider.json` inherits `ae2:item/cable_interface` - both listed here for
-the same reason. Their two counterparts for the self-assembling provider's panel form are
+geometry of AE2's `part/pattern_provider_base` (by Sea_Kerman), and its front face locally samples the
+normal face of `block/pattern_provider`; `models/item/cable_pattern_disk_provider.json` inherits
+`ae2:item/cable_interface` and uses the same front reference - both listed here for the same reason. Their two counterparts for the self-assembling provider's panel form are
 `models/part/meteorite_pattern_provider_base.json` (the panel model supplied by the texture artist) and
 `models/item/cable_meteorite_pattern_provider.json` (its listing icon). Both inherit AE2 parents for their
 geometry (`ae2:part/pattern_provider_base` and `ae2:item/cable_interface`), and both point their faces at
@@ -139,24 +138,24 @@ provider's panel model and inherits AE2's `part/pattern_provider_base`, while th
 `ae2:item/cable_interface`. Our panel model keeps this mod's own `pattern_disk_provider_sides*` for the
 status light; no Crystal Science model geometry is copied.
 
-**The marked provider uses its own block textures on both forms:**
+**The marked provider reuses this mod's earlier orange provider texture set on both forms:**
 
 | File | Source |
 |------|--------|
-| `assets/ae2_pattern_disk/textures/block/marked_pattern_disk_provider.png` | this mod's own new marked-provider texture (no longer a copy) |
-| `assets/ae2_pattern_disk/textures/block/marked_pattern_disk_provider_alternate.png` | this mod's own new marked-provider texture (no longer a copy) |
-| `assets/ae2_pattern_disk/textures/block/marked_pattern_disk_provider_alternate_arrow.png` | this mod's own new marked-provider texture (no longer a copy) |
-| `assets/ae2_pattern_disk/textures/block/marked_pattern_disk_provider_alternate_front.png` | this mod's own new marked-provider texture (no longer a copy) |
-| `assets/ae2_pattern_disk/textures/part/marked_pattern_disk_provider.png` | byte-identical copy of `assets/ae2_pattern_disk/textures/part/pattern_disk_provider.png` |
-| `assets/ae2_pattern_disk/textures/part/marked_pattern_disk_provider_back.png` | byte-identical copy of `assets/ae2_pattern_disk/textures/part/pattern_disk_provider_back.png` |
-| `assets/ae2_pattern_disk/textures/part/marked_pattern_disk_provider_sides.png` | byte-identical copy of `assets/ae2_pattern_disk/textures/part/pattern_disk_provider_sides.png` |
-| `assets/ae2_pattern_disk/textures/part/marked_pattern_disk_provider_sides_status.png` | byte-identical copy of `assets/ae2_pattern_disk/textures/part/pattern_disk_provider_sides_status.png` |
+| `assets/ae2_pattern_disk/textures/block/marked_pattern_disk_provider.png` | this mod's earlier orange provider texture (`af27354`: `block/pattern_provider.png`) |
+| `assets/ae2_pattern_disk/textures/block/marked_pattern_disk_provider_alternate.png` | this mod's earlier orange provider texture (`af27354`: `block/pattern_provider_alternate.png`) |
+| `assets/ae2_pattern_disk/textures/block/marked_pattern_disk_provider_alternate_arrow.png` | this mod's earlier orange provider texture (`af27354`: `block/pattern_provider_alternate_arrow.png`) |
+| `assets/ae2_pattern_disk/textures/block/marked_pattern_disk_provider_alternate_front.png` | this mod's earlier orange provider texture (`af27354`: `block/pattern_provider_alternate_front.png`) |
+| `assets/ae2_pattern_disk/textures/part/marked_pattern_disk_provider_back.png` | this mod's earlier orange provider panel texture (`af27354`: `part/pattern_disk_provider_back.png`) |
+| `assets/ae2_pattern_disk/textures/part/marked_pattern_disk_provider_sides.png` | this mod's earlier orange provider panel texture (`af27354`: `part/pattern_disk_provider_sides.png`) |
+| `assets/ae2_pattern_disk/textures/part/marked_pattern_disk_provider_sides_status.png` | this mod's earlier provider panel texture (`af27354`: `part/pattern_disk_provider_sides_status.png`) |
 
-The four `part/marked_pattern_disk_provider*.png` files above are still byte-identical copies of this mod's
-AE2-derived part textures and remain LGPL-3.0. The marked panel model and its cable-item model now point at
-the new `block/marked_pattern_disk_provider*` textures instead; only `sidesStatus` still uses its part copy,
-because the status-light strip is a functional overlay rather than a machine face. The other three part copies
-are kept in the repository but are no longer referenced by the marked provider.
+These seven files are byte-identical copies of the mod's earlier orange provider set and remain under
+LGPL-3.0 as locally reworked derivatives of AE2's provider textures, consistent with the
+`block/pattern_provider*.png` and `part/pattern_disk_provider*.png` rows above. The marked panel model
+and its cable-item model now use the three `part/marked_pattern_disk_provider*.png` files for sides,
+status and back, while their front face locally samples the normal face of
+`block/marked_pattern_disk_provider`; the old standalone part front texture has been removed.
 
 The panel model still copies the geometry of AE2's `part/pattern_provider_base` (by Sea_Kerman), and the
 listing icon inherits `ae2:item/cable_interface`. Its GUI sheet is separately named

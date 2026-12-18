@@ -5,7 +5,7 @@
     "sidesStatus": "ae2_pattern_disk:part/pattern_disk_provider_sides_status",
     "particle": "ae2_pattern_disk:part/pattern_disk_provider_back",
     "back": "ae2_pattern_disk:part/pattern_disk_provider_back",
-    "front": "ae2_pattern_disk:part/pattern_disk_provider"
+    "front": "ae2_pattern_disk:block/pattern_provider"
   },
   "elements": [
     {

@@ -1,16 +1,21 @@
 package io.github.lounode.ae2pattern.common.logic;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 
+import org.jetbrains.annotations.Nullable;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
-import org.jetbrains.annotations.Nullable;
-
 import appeng.api.config.Actionable;
+import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.upgrades.IUpgradeInventory;
@@ -18,19 +23,23 @@ import appeng.core.definitions.AEItems;
 import appeng.util.inv.AppEngInternalInventory;
 
 import io.github.lounode.ae2pattern.AEPatternRegistries;
-import io.github.lounode.ae2pattern.api.PatternDiskContents;
+import io.github.lounode.ae2pattern.api.BlankPatternSink;
+import io.github.lounode.ae2pattern.api.IPatternDiskHost;
+import io.github.lounode.ae2pattern.api.NetworkBlankPatternSink;
 import io.github.lounode.ae2pattern.api.PatternClassifier;
+import io.github.lounode.ae2pattern.api.PatternDiskApi;
+import io.github.lounode.ae2pattern.api.VirtualPatternAccess;
 import io.github.lounode.ae2pattern.common.block.entity.PatternTransfererBlockEntity;
 import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
+import io.github.lounode.ae2pattern.common.pattern.TransferDirection;
 import io.github.lounode.ae2pattern.common.pattern.TransferMode;
 
 /**
- * 转存器的四种搬运操作：磁盘→磁盘（移动）、磁盘→磁盘（复制）、编码样板→磁盘、以及输入槽反查。
+ * 转存器的搬运逻辑：倒出样板、复制磁盘、转存编码样板，以及导入模式的联网抽取。
  *
- * <p>它们共用的只有「库存布局」一件事——输入槽、应用槽、输出槽的位置都由
- * {@link PatternTransfererBlockEntity} 的静态索引给出，本类不自己数索引。其余三件各说各的：移动要回写
- * 源盘（未安置的留着）、复制绝不碰源盘、提取要往输出槽放一张空样板。把它们从方块实体里拿出来，是因为
- * 这些是纯粹的物品搬运，不依赖网络、能量或 tick 状态，只有「库存」与「世界」两个输入。</p>
+ * <p>所有搬运都按 {@link PatternTransfererBlockEntity} 的静态槽位索引工作，并在每一份搬运里遵守
+ * {@link TransferSlotRules} 定下的槽位归属；消耗与产出的空白样板只走底部输出槽，再由
+ * {@link #returnBlanksToNetwork()} 送回网络。</p>
  */
 public final class TransfererOperations {
 
@@ -40,39 +49,60 @@ public final class TransfererOperations {
     private final AppEngInternalInventory inventory;
     private final IUpgradeInventory upgrades;
     private final IActionSource actionSource;
+    private final BlankPatternSink blankSink;
     private final Supplier<IGrid> grid;
     private final Supplier<Level> level;
+    private final Supplier<BlockPos> position;
 
     /** 上一个搬运周期留下的零头；每 tick 按速率累加。 */
     private double accumulator = 0;
 
+    /** 自动弹出还要等多少 tick 才再试一次；0 表示下一次 tick 就试。 */
+    private int outputCooldown = 0;
+    /** 自动弹出的当前间隔，退避规则与供应器快速抽取一致。 */
+    private int outputInterval = ProviderExtractionPacing.FAST_START_INTERVAL;
+
     public TransfererOperations(AppEngInternalInventory inventory, IUpgradeInventory upgrades,
-            IActionSource actionSource, Supplier<IGrid> grid, Supplier<Level> level) {
+            IActionSource actionSource, IActionHost machine, Supplier<IGrid> grid, Supplier<Level> level,
+            Supplier<BlockPos> position) {
         this.inventory = inventory;
         this.upgrades = upgrades;
         this.actionSource = actionSource;
         this.grid = grid;
         this.level = level;
+        this.position = position;
+        this.blankSink = new NetworkBlankPatternSink(grid, machine);
     }
 
     /**
-     * 跑一个搬运周期：按速率卡折算本次能搬多少个，先把空样板送回网络，再按模式处理输入槽。
+     * 跑一个搬运周期：先把空样板送回网络，再按方向与子模式搬运，最后按输出配置自动弹出倒出方向的产物。
      *
      * @return 本次是否有改动（调用方据此决定要不要存档）
      */
-    public boolean tick(TransferMode mode) {
+    public boolean tick(TransferDirection direction, TransferMode mode, int outputFaceMask) {
+        boolean changed = returnBlanksToNetwork();
+        Level world = level.get();
+        if (world == null) {
+            return changed;
+        }
+
         int speedCards = installedSpeedCards();
         double perTick = Math.pow(2, 2 * speedCards + 1) / TICKS_PER_SECOND;
-
         accumulator += perTick;
         int toProcess = (int) accumulator;
-        if (toProcess <= 0) {
-            return false;
+        if (toProcess > 0) {
+            accumulator -= toProcess;
+            switch (direction) {
+                case EXPORT -> changed |= exportPatterns(toProcess, world) > 0;
+                case IMPORT -> changed |= switch (mode) {
+                    case COPY -> copyPatterns(toProcess, world) > 0;
+                    case TRANSFER -> transferLocalPatterns(toProcess, world) > 0;
+                    case IMPORT -> importPatterns(toProcess, world) > 0;
+                };
+            }
         }
-        accumulator -= toProcess;
 
-        boolean changed = returnBlanksToNetwork();
-        changed |= process(mode, toProcess, level.get());
+        changed |= tickAutoOutput(direction, outputFaceMask, world);
         return changed;
     }
 
@@ -81,9 +111,82 @@ public final class TransfererOperations {
         tag.putDouble(key, accumulator);
     }
 
-    /** 读回搬运余量。 */
+    /** 读回搬运余量；弹出节拍是运行时状态，读档后从最快档重新开始。 */
     public void readFromNbt(CompoundTag tag, String key) {
         accumulator = tag.getDouble(key);
+        outputCooldown = 0;
+        outputInterval = ProviderExtractionPacing.FAST_START_INTERVAL;
+    }
+
+    /**
+     * 按输出配置把倒出方向右侧输出槽里的产物自动弹到相邻容器。
+     * 节拍与供应器的快速抽取相同：推成功一次后每 1 tick 推一次，失败时每次翻倍，最大 20 tick。
+     */
+    private boolean tickAutoOutput(TransferDirection direction, int outputFaceMask, Level world) {
+        if (direction != TransferDirection.EXPORT || outputFaceMask == 0) {
+            outputCooldown = 0;
+            outputInterval = ProviderExtractionPacing.FAST_START_INTERVAL;
+            return false;
+        }
+        if (!hasOutputItems()) {
+            outputCooldown = 0;
+            outputInterval = ProviderExtractionPacing.FAST_START_INTERVAL;
+            return false;
+        }
+        if (outputCooldown > 0) {
+            outputCooldown = ProviderExtractionPacing.advanceCooldown(outputCooldown);
+            if (outputCooldown > 0) {
+                return false;
+            }
+        }
+        boolean pushed = pushOutputs(outputFaceMask, world);
+        outputInterval = ProviderExtractionPacing.nextInterval(
+                ProviderExtractionMode.FAST, outputInterval, pushed);
+        outputCooldown = outputInterval;
+        return pushed;
+    }
+
+    private boolean hasOutputItems() {
+        for (int i = 0; i < PatternTransfererBlockEntity.APPLICATION_SLOT_COUNT; i++) {
+            if (!inventory.getStackInSlot(PatternTransfererBlockEntity.applicationSlot(i)).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean pushOutputs(int outputFaceMask, Level world) {
+        BlockPos pos = position.get();
+        boolean pushed = false;
+        for (int i = 0; i < PatternTransfererBlockEntity.APPLICATION_SLOT_COUNT; i++) {
+            int slot = PatternTransfererBlockEntity.applicationSlot(i);
+            ItemStack stack = inventory.getStackInSlot(slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            ItemStack remaining = stack.copy();
+            for (Direction face : Direction.values()) {
+                if (remaining.isEmpty()) {
+                    break;
+                }
+                if ((outputFaceMask & (1 << face.ordinal())) == 0) {
+                    continue;
+                }
+                var adaptor = InternalInventory.wrapExternal(world, pos.relative(face), face.getOpposite());
+                if (adaptor == null) {
+                    continue;
+                }
+                int before = remaining.getCount();
+                remaining = adaptor.addItems(remaining);
+                if (remaining.getCount() != before) {
+                    pushed = true;
+                }
+            }
+            if (remaining.getCount() != stack.getCount()) {
+                inventory.setItemDirect(slot, remaining.isEmpty() ? ItemStack.EMPTY : remaining);
+            }
+        }
+        return pushed;
     }
 
     private int installedSpeedCards() {
@@ -93,7 +196,8 @@ public final class TransfererOperations {
     /**
      * Moves blank patterns from the output slot back into the connected ME network.
      */
-    private boolean returnBlanksToNetwork() {        ItemStack output = inventory.getStackInSlot(PatternTransfererBlockEntity.OUTPUT_SLOT);
+    private boolean returnBlanksToNetwork() {
+        ItemStack output = inventory.getStackInSlot(PatternTransfererBlockEntity.OUTPUT_SLOT);
         if (output.isEmpty() || !PatternClassifier.isBlankPattern(output)) {
             return false;
         }
@@ -112,6 +216,8 @@ public final class TransfererOperations {
             output.shrink((int) inserted);
             if (output.isEmpty()) {
                 inventory.setItemDirect(PatternTransfererBlockEntity.OUTPUT_SLOT, ItemStack.EMPTY);
+            } else {
+                inventory.setItemDirect(PatternTransfererBlockEntity.OUTPUT_SLOT, output);
             }
             return true;
         }
@@ -119,192 +225,345 @@ public final class TransfererOperations {
     }
 
     /**
-     * 按模式处理六个输入槽，本次最多搬运 {@code limit} 个配方。
-     *
-     * @param mode  存储（移动）或复写（复制）
-     * @param limit 本次最多搬运的配方数
-     * @param level 归属世界；未加载时为 {@code null}，此时什么也做不了
-     * @return 本次是否有任何改动
+     * 倒出样板：把左侧样板磁盘里的配方依次取出，向网络扣一张空白样板，把编码样板实物放进右侧输出槽。
+     * 网络里没有空白样板时不做任何事，也不记欠账。
      */
-    private boolean process(TransferMode mode, int limit, @Nullable Level level) {
-        if (level == null) {
-            return false;
+    private int exportPatterns(int limit, Level world) {
+        IGrid connected = grid.get();
+        if (connected == null) {
+            return 0;
         }
-        int processed = 0;
-        for (int i = 0; i < PatternTransfererBlockEntity.INPUT_SLOT_COUNT && processed < limit; i++) {
-            ItemStack input = inventory.getStackInSlot(PatternTransfererBlockEntity.inputSlot(i));
-            if (input.isEmpty()) {
-                continue;
-            }
-
-            int transferred = 0;
-            if (input.getItem() instanceof PatternDiskItem disk) {
-                if (mode == TransferMode.STORE) {
-                    // 样板存储：磁盘 → 磁盘（移动：源盘配方转出，目标盘接收）
-                    transferred = storeDiskInto(input, disk, limit - processed, level);
-                } else if (mode == TransferMode.COPY) {
-                    // 样板复写：磁盘 → 磁盘（复制：源盘内容保留）
-                    transferred = copyDiskInto(input, disk, limit - processed, level);
+        int exported = 0;
+        for (int i = 0; i < PatternTransfererBlockEntity.INPUT_SLOT_COUNT && exported < limit; i++) {
+            int slot = PatternTransfererBlockEntity.inputSlot(i);
+            while (exported < limit) {
+                ItemStack source = inventory.getStackInSlot(slot);
+                if (!(source.getItem() instanceof PatternDiskItem sourceDisk)) {
+                    break;
                 }
-            } else if (PatternClassifier.isEncodedPatternStack(input)) {
-                if (mode == TransferMode.STORE) {
-                    // 样板存储：编码样板 → 磁盘
-                    transferred = extractPatternInto(input, level) ? 1 : 0;
+                var contents = sourceDisk.contents(source);
+                if (contents.isEmpty()) {
+                    break;
                 }
+                ItemStack head = contents.patterns().get(0);
+                if (!canAcceptOutputPattern(head) || !blankSink.hasBlankPatterns(1)) {
+                    break;
+                }
+                var take = VirtualPatternAccess.take(source, 0, blankSink, false);
+                if (!take.taken()) {
+                    break;
+                }
+                inventory.setItemDirect(slot, source);
+                addOutputPattern(take.pattern());
+                exported++;
             }
-            processed += transferred;
         }
-        return processed > 0;
+        return exported;
     }
 
-    /**
-     * 移动语义：将源磁盘中的配方依次移入目标应用磁盘，源盘已移出的配方被移除。
-     * 每个配方优先写入第一个满足条件的目标盘：类型匹配（未定型或同类型）、未满、
-     * 且不含产生相同主输出的配方（同输出互斥）。
-     * 无法安置的配方（类型不匹配/全满/互斥）保留在源盘中，不丢弃。
-     *
-     * @param limit 本次最多移动的配方数量
-     * @return 本次实际移动的配方数
-     */
-    private int storeDiskInto(ItemStack source, PatternDiskItem sourceDisk, int limit, Level level) {
-        var sourceContents = sourceDisk.contents(source);
-        if (sourceContents.isEmpty() || limit <= 0) {
-            return 0;
-        }
-        var sourceType = sourceContents.type();
-        // 损坏数据防御：有配方却未定型（type=null）的源盘无法安全移动，跳过
-        if (sourceType == null) {
-            return 0;
-        }
-
-        int moved = 0;
-        var remaining = new ArrayList<ItemStack>();
-        for (var candidate : sourceContents.patterns()) {
-            boolean placed = false;
-            if (moved < limit) {
-                for (int slot = 0; slot < PatternTransfererBlockEntity.APPLICATION_SLOT_COUNT; slot++) {
-                    ItemStack appDisk = inventory.getStackInSlot(PatternTransfererBlockEntity.applicationSlot(slot));
-                    if (appDisk.isEmpty() || !(appDisk.getItem() instanceof PatternDiskItem app)) {
+    /** 复制：把左侧源盘的配方复制到右侧样板磁盘，源盘内容保持不变。 */
+    private int copyPatterns(int limit, Level world) {
+        int copied = 0;
+        for (int i = 0; i < PatternTransfererBlockEntity.INPUT_SLOT_COUNT && copied < limit; i++) {
+            ItemStack source = inventory.getStackInSlot(PatternTransfererBlockEntity.inputSlot(i));
+            if (!(source.getItem() instanceof PatternDiskItem sourceDisk)) {
+                continue;
+            }
+            var sourceContents = sourceDisk.contents(source);
+            if (sourceContents.isEmpty()) {
+                continue;
+            }
+            for (var candidate : sourceContents.patterns()) {
+                if (copied >= limit) {
+                    break;
+                }
+                for (int s = 0; s < PatternTransfererBlockEntity.APPLICATION_SLOT_COUNT; s++) {
+                    int slot = PatternTransfererBlockEntity.applicationSlot(s);
+                    ItemStack appDiskStack = inventory.getStackInSlot(slot);
+                    if (!(appDiskStack.getItem() instanceof PatternDiskItem appDisk)) {
                         continue;
                     }
                     // 容量/锁定类型/同主产物互斥均由 PatternDiskItem.tryInsert 统一把关
-                    if (!app.tryInsert(appDisk, candidate, level)) {
+                    if (!appDisk.tryInsert(appDiskStack, candidate, world)) {
                         continue;
                     }
-                    moved++;
-                    placed = true;
-                    break; // 该配方已移出，处理下一个
+                    inventory.setItemDirect(slot, appDiskStack);
+                    copied++;
+                    break;
                 }
-            }
-            if (!placed) {
-                remaining.add(candidate); // 本次未安置：保留在源盘
-            }
-        }
-
-        if (moved > 0) {
-            if (remaining.isEmpty()) {
-                source.remove(AEPatternRegistries.DISK_CONTENTS.get());
-            } else {
-                source.set(AEPatternRegistries.DISK_CONTENTS.get(),
-                        new PatternDiskContents(sourceType, sourceContents.capacity(), remaining));
-            }
-        }
-        return moved;
-    }
-
-    /**
-     * 复制语义：将源磁盘中的每个配方复制到目标应用磁盘，源磁盘内容保持不变。
-     * 每个配方优先写入第一个满足条件的目标盘：类型匹配（未定型或同类型）、未满、
-     * 且不含产生相同主输出的配方（同输出互斥，天然避免重复复制）。
-     *
-     * @param limit 本次最多复制的配方数量
-     * @return 本次实际复制的配方数
-     */
-    private int copyDiskInto(ItemStack source, PatternDiskItem sourceDisk, int limit, Level level) {
-        var sourceContents = sourceDisk.contents(source);
-        if (sourceContents.isEmpty() || limit <= 0) {
-            return 0;
-        }
-
-        int copied = 0;
-        // 只读遍历源盘配方，绝不修改源盘（复制而非移动）
-        for (var candidate : sourceContents.patterns()) {
-            if (copied >= limit) {
-                break;
-            }
-            for (int slot = 0; slot < PatternTransfererBlockEntity.APPLICATION_SLOT_COUNT; slot++) {
-                ItemStack appDisk = inventory.getStackInSlot(PatternTransfererBlockEntity.applicationSlot(slot));
-                if (appDisk.isEmpty() || !(appDisk.getItem() instanceof PatternDiskItem app)) {
-                    continue;
-                }
-                // 容量/锁定类型/同主产物互斥均由 PatternDiskItem.tryInsert 统一把关
-                if (!app.tryInsert(appDisk, candidate, level)) {
-                    continue;
-                }
-                copied++;
-                break; // 该配方已复制，处理下一个配方
             }
         }
         return copied;
     }
 
     /**
-     * Extracts an encoded pattern from an input slot into an application disk, producing a blank pattern
-     * into the output slot.
+     * 转存编码样板：把左侧编码样板写入右侧样板磁盘，每写入一张向底部输出槽放一张空白样板。
+     *
+     * @return 本次处理的样板张数
      */
-    private boolean extractPatternInto(ItemStack input, Level level) {
-        String type = PatternClassifier.typeOf(input, level);
-        if (type == null) {
-            return false;
-        }
-
-        int targetSlot = -1;
-        PatternDiskItem targetDisk = null;
-        for (int slot = 0; slot < PatternTransfererBlockEntity.APPLICATION_SLOT_COUNT; slot++) {
-            ItemStack appDisk = inventory.getStackInSlot(PatternTransfererBlockEntity.applicationSlot(slot));
-            if (appDisk.isEmpty() || !(appDisk.getItem() instanceof PatternDiskItem app)) {
-                continue;
+    private int transferLocalPatterns(int limit, Level world) {
+        int processed = 0;
+        for (int i = 0; i < PatternTransfererBlockEntity.INPUT_SLOT_COUNT && processed < limit; i++) {
+            int slot = PatternTransfererBlockEntity.inputSlot(i);
+            while (processed < limit) {
+                ItemStack input = inventory.getStackInSlot(slot);
+                if (input.isEmpty() || !PatternClassifier.isEncodedPatternStack(input)) {
+                    break;
+                }
+                if (!canAcceptBlank()) {
+                    break;
+                }
+                ItemStack one = input.copyWithCount(1);
+                int targetSlot = findPatternTarget(one, world);
+                if (targetSlot < 0) {
+                    break;
+                }
+                ItemStack appDiskStack = inventory.getStackInSlot(targetSlot);
+                if (!(appDiskStack.getItem() instanceof PatternDiskItem appDisk)
+                        || !appDisk.tryInsert(appDiskStack, one, world)) {
+                    break;
+                }
+                inventory.setItemDirect(targetSlot, appDiskStack);
+                if (input.getCount() <= 1) {
+                    inventory.setItemDirect(slot, ItemStack.EMPTY);
+                } else {
+                    input.shrink(1);
+                    inventory.setItemDirect(slot, input);
+                }
+                addBlankToOutput();
+                processed++;
             }
-            var contents = app.contents(appDisk);
-            if (contents.isFull()) {
-                continue;
-            }
-            if (!contents.isTyped() || contents.type().equals(type)) {
-                targetSlot = slot;
-                targetDisk = app;
-                break;
-            }
         }
-        if (targetSlot < 0) {
-            return false;
-        }
-
-        // Room, locked type and same-result exclusivity are enforced by PatternDiskItem.tryInsert.
-        ItemStack appDisk = inventory.getStackInSlot(PatternTransfererBlockEntity.applicationSlot(targetSlot));
-        if (!targetDisk.tryInsert(appDisk, input, level)) {
-            return false;
-        }
-        inventory.setItemDirect(inputSlotOf(input), ItemStack.EMPTY);
-
-        // Produce a blank pattern into the output slot.
-        ItemStack blank = AEPatternRegistries.blankPattern();
-        ItemStack output = inventory.getStackInSlot(PatternTransfererBlockEntity.OUTPUT_SLOT);
-        if (output.isEmpty()) {
-            inventory.setItemDirect(PatternTransfererBlockEntity.OUTPUT_SLOT, blank);
-        } else if (output.is(blank.getItem())) {
-            output.grow(1);
-        }
-        return true;
+        return processed;
     }
 
-    /** 反查这个物品对象所在的输入槽；理论上必然命中，兜底给第一个输入槽。 */
-    private int inputSlotOf(ItemStack input) {
-        for (int i = 0; i < PatternTransfererBlockEntity.INPUT_SLOT_COUNT; i++) {
-            int slot = PatternTransfererBlockEntity.inputSlot(i);
-            if (inventory.getStackInSlot(slot) == input) {
+    private int findPatternTarget(ItemStack pattern, Level world) {
+        for (int s = 0; s < PatternTransfererBlockEntity.APPLICATION_SLOT_COUNT; s++) {
+            int slot = PatternTransfererBlockEntity.applicationSlot(s);
+            ItemStack appDiskStack = inventory.getStackInSlot(slot);
+            if (!(appDiskStack.getItem() instanceof PatternDiskItem appDisk)) {
+                continue;
+            }
+            if (appDisk.canInsert(appDiskStack, pattern, world)) {
                 return slot;
             }
         }
-        return PatternTransfererBlockEntity.INPUT_START;
+        return -1;
+    }
+
+    /**
+     * 导入：先像转存一样处理左侧手动放入的编码样板，再从网络抽取样板/配方写入右侧样板磁盘。
+     * 右侧磁盘锁定的类型决定来源——
+     * <ul>
+     *   <li>合成 / 切石 / 锻造 / 雕凿：从同类型样板磁盘抽配方，并从 ME 存储抽对应类型的编码样板实物；</li>
+     *   <li>处理 / 高级 / 过载以及未知类型：只从同类型样板磁盘抽配方。</li>
+     * </ul>
+     * 从样板磁盘抽走配方不记账；从 ME 存储抽出编码样板实物等同于消耗一张编码样板，每张向输出槽放一张空白样板。
+     */
+    private int importPatterns(int limit, Level world) {
+        int processed = transferLocalPatterns(limit, world);
+        if (processed < limit) {
+            processed += importFromNetwork(limit - processed, world);
+        }
+        return processed;
+    }
+
+    private int importFromNetwork(int limit, Level world) {
+        if (limit <= 0) {
+            return 0;
+        }
+        IGrid connected = grid.get();
+        if (connected == null) {
+            return 0;
+        }
+        int imported = 0;
+        for (int i = 0; i < PatternTransfererBlockEntity.APPLICATION_SLOT_COUNT && imported < limit; i++) {
+            int targetSlot = PatternTransfererBlockEntity.applicationSlot(i);
+            ItemStack target = inventory.getStackInSlot(targetSlot);
+            if (!(target.getItem() instanceof PatternDiskItem targetDisk)) {
+                continue;
+            }
+            var contents = targetDisk.contents(target);
+            if (contents.isFull()) {
+                continue;
+            }
+            String type = contents.type();
+            if (type == null) {
+                // 未写样板（未定型）的磁盘没有可对应的类型标记
+                continue;
+            }
+            imported += extractFromHostDisks(targetSlot, targetDisk, type, limit - imported, world, connected);
+            if (imported >= limit) {
+                break;
+            }
+            target = inventory.getStackInSlot(targetSlot);
+            if (!(target.getItem() instanceof PatternDiskItem refreshed)) {
+                continue;
+            }
+            if (refreshed.contents(target).isFull()) {
+                continue;
+            }
+            if (TransferSlotRules.acceptsStoragePatterns(type)) {
+                imported += extractFromStorage(targetSlot, refreshed, type, limit - imported, world, connected);
+            }
+        }
+        return imported;
+    }
+
+    /** 从网络里同类型样板磁盘抽取配方（移走配方，源盘不记账，目标盘不收空白样板）。 */
+    private int extractFromHostDisks(int targetSlot, PatternDiskItem targetDisk, String type, int limit,
+            Level world, IGrid connected) {
+        if (limit <= 0) {
+            return 0;
+        }
+        int imported = 0;
+        List<IPatternDiskHost> hosts = PatternDiskApi.diskHosts(connected);
+        for (IPatternDiskHost host : hosts) {
+            if (imported >= limit) {
+                break;
+            }
+            InternalInventory hostInv = host.getDiskInventory();
+            if (hostInv == null) {
+                continue;
+            }
+            int s = 0;
+            while (s < hostInv.size() && imported < limit) {
+                ItemStack source = hostInv.getStackInSlot(s);
+                if (!(source.getItem() instanceof PatternDiskItem sourceDisk)) {
+                    s++;
+                    continue;
+                }
+                var sourceContents = sourceDisk.contents(source);
+                if (sourceContents.isEmpty() || !type.equals(sourceContents.type())) {
+                    s++;
+                    continue;
+                }
+                boolean movedOne = false;
+                for (int idx = 0; idx < sourceContents.patterns().size() && imported < limit; idx++) {
+                    ItemStack target = inventory.getStackInSlot(targetSlot);
+                    if (!(target.getItem() instanceof PatternDiskItem currentTarget)
+                            || currentTarget.contents(target).isFull()) {
+                        return imported;
+                    }
+                    ItemStack candidate = sourceContents.patterns().get(idx);
+                    if (!currentTarget.canInsert(target, candidate, world)) {
+                        continue;
+                    }
+                    ItemStack sourceCopy = source.copy();
+                    if (VirtualPatternAccess.move(sourceCopy, idx, target, world)) {
+                        inventory.setItemDirect(targetSlot, target);
+                        hostInv.setItemDirect(s, sourceCopy);
+                        imported++;
+                        movedOne = true;
+                        break;
+                    }
+                }
+                if (!movedOne) {
+                    s++;
+                }
+            }
+        }
+        return imported;
+    }
+
+    /** 从 ME 存储网络抽取对应类型的编码样板实物写入目标盘，每张向输出槽放一张空白样板。 */
+    private int extractFromStorage(int targetSlot, PatternDiskItem targetDisk, String type, int limit,
+            Level world, IGrid connected) {
+        if (limit <= 0) {
+            return 0;
+        }
+        var storage = connected.getStorageService().getInventory();
+        List<AEItemKey> candidates = new ArrayList<>();
+        for (var entry : storage.getAvailableStacks()) {
+            if (candidates.size() >= limit) {
+                break;
+            }
+            if (!(entry.getKey() instanceof AEItemKey itemKey) || entry.getLongValue() <= 0) {
+                continue;
+            }
+            ItemStack sample = itemKey.toStack(1);
+            if (!PatternClassifier.isEncodedPatternStack(sample)) {
+                continue;
+            }
+            if (!type.equals(PatternClassifier.typeOf(sample, world))) {
+                continue;
+            }
+            candidates.add(itemKey);
+        }
+        int imported = 0;
+        for (AEItemKey key : candidates) {
+            if (imported >= limit || !canAcceptBlank()) {
+                break;
+            }
+            ItemStack target = inventory.getStackInSlot(targetSlot);
+            if (!(target.getItem() instanceof PatternDiskItem currentTarget)
+                    || currentTarget.contents(target).isFull()) {
+                break;
+            }
+            ItemStack sample = key.toStack(1);
+            if (!currentTarget.canInsert(target, sample, world)) {
+                continue;
+            }
+            long extracted = storage.extract(key, 1, Actionable.MODULATE, actionSource);
+            if (extracted <= 0) {
+                continue;
+            }
+            if (!currentTarget.tryInsert(target, sample, world)) {
+                storage.insert(key, extracted, Actionable.MODULATE, actionSource);
+                continue;
+            }
+            inventory.setItemDirect(targetSlot, target);
+            addBlankToOutput();
+            imported++;
+        }
+        return imported;
+    }
+
+    /** 右侧输出槽能否再放一张编码样板（倒出模式的产物）。 */
+    private boolean canAcceptOutputPattern(ItemStack pattern) {
+        for (int i = 0; i < PatternTransfererBlockEntity.APPLICATION_SLOT_COUNT; i++) {
+            ItemStack out = inventory.getStackInSlot(PatternTransfererBlockEntity.applicationSlot(i));
+            if (out.isEmpty()) {
+                return true;
+            }
+            if (ItemStack.isSameItemSameComponents(out, pattern) && out.getCount() < out.getMaxStackSize()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void addOutputPattern(ItemStack pattern) {
+        for (int i = 0; i < PatternTransfererBlockEntity.APPLICATION_SLOT_COUNT; i++) {
+            int slot = PatternTransfererBlockEntity.applicationSlot(i);
+            ItemStack out = inventory.getStackInSlot(slot);
+            if (out.isEmpty()) {
+                inventory.setItemDirect(slot, pattern.copyWithCount(1));
+                return;
+            }
+            if (ItemStack.isSameItemSameComponents(out, pattern) && out.getCount() < out.getMaxStackSize()) {
+                out.grow(1);
+                inventory.setItemDirect(slot, out);
+                return;
+            }
+        }
+    }
+
+    private boolean canAcceptBlank() {
+        ItemStack output = inventory.getStackInSlot(PatternTransfererBlockEntity.OUTPUT_SLOT);
+        if (output.isEmpty()) {
+            return true;
+        }
+        return PatternClassifier.isBlankPattern(output) && output.getCount() < output.getMaxStackSize();
+    }
+
+    private void addBlankToOutput() {
+        ItemStack output = inventory.getStackInSlot(PatternTransfererBlockEntity.OUTPUT_SLOT);
+        if (output.isEmpty()) {
+            inventory.setItemDirect(PatternTransfererBlockEntity.OUTPUT_SLOT, AEPatternRegistries.blankPattern());
+        } else if (PatternClassifier.isBlankPattern(output)) {
+            output.grow(1);
+            inventory.setItemDirect(PatternTransfererBlockEntity.OUTPUT_SLOT, output);
+        }
     }
 }

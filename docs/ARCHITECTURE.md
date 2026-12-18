@@ -235,7 +235,7 @@
 
 ### 3.2 样板转存器
 
-`PatternTransfererBlockEntity` 留了生命周期、库存与 NBT、模式与菜单入口；四种搬运（盘→盘移动、盘→盘复制、编码样板→盘、输入槽反查）都在 `common/logic/TransfererOperations.java`（285 行）。模式枚举在 `common/pattern/TransferMode.java`。
+`PatternTransfererBlockEntity` 留了生命周期、库存与 NBT、方向/子模式、输出配置与菜单入口；模式枚举在 `common/pattern/TransferDirection.java` 与 `common/pattern/TransferMode.java`。槽位准入与切换模式后的物品迁移在 `common/logic/TransferSlotRules.java`（菜单槽位与对外物品处理器共用同一套 `mayPlace`）；搬运（倒出样板、复制磁盘、转存编码样板、导入模式的同类型磁盘/ME 存储抽取，以及倒出方向按输出配置把右侧输出槽产物自动弹到相邻容器）在 `common/logic/TransfererOperations.java`；对外物品处理器在 `common/logic/TransfererItemHandler.java`，六面全部暴露，输出配置不限制对外 IO。
 
 ### 3.3 高效分子装配室
 
@@ -447,7 +447,7 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 
 **协议面，只搬逻辑不搬标识**
 
-- 客户端动作名、`@GuiSync` 的注解值、NBT key 字面量、序列号语义、`api` 包的签名。每台设备自己的键见它的 `saveAdditional` / `writeToNBT`：批处理装配室是 `cell0..8`、`disks`、`upgrades`、`fastBatchMode`、`pendingOutputs`；样板磁盘供应器是 `blockingMode`、`boostEnabled`、`boostLimit`；转存器是 `inv`、`mode`、`patternAccumulator`；自装配是 `crafted_contents`。
+- 客户端动作名、`@GuiSync` 的注解值、NBT key 字面量、序列号语义、`api` 包的签名。每台设备自己的键见它的 `saveAdditional` / `writeToNBT`：批处理装配室是 `cell0..8`、`disks`、`upgrades`、`fastBatchMode`、`pendingOutputs`；样板磁盘供应器是 `blockingMode`、`boostEnabled`、`boostLimit`；转存器是 `inv`、`direction`、`mode`、`faceMask`、`patternAccumulator`（老存档只有 `mode` 的 `STORE`/`COPY` 在读取时映射到导入方向的转存/复制）；自装配是 `crafted_contents`。
 
 **线程边界**
 

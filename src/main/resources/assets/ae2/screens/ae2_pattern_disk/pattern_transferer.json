@@ -48,6 +48,10 @@
   }
 ,
   "widgets": {
+    "directionMode": {
+      "left": 80,
+      "top": 17
+    },
     "toolbox": {
       "right": 2,
       "bottom": 66,

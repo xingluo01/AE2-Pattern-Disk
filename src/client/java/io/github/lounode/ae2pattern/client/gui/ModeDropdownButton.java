@@ -30,11 +30,20 @@ public final class ModeDropdownButton extends StatesIconButton {
      * 一个可选档位。
      *
      * @param icon     该档的图标（states.png 里那一格）
-     * @param name     悬停时显示的档位名
+     * @param name     档位名（没提供 tooltip 时作为唯一一行提示）
      * @param selected 是否是当前档（在列表里画成选中态）
      * @param onPick   点它时执行什么（切档）
+     * @param tooltip  悬停时显示的完整说明，一行一条
      */
-    public record Choice(Blitter icon, Component name, boolean selected, Runnable onPick) {
+    public record Choice(Blitter icon, Component name, boolean selected, Runnable onPick,
+            List<Component> tooltip) {
+        public Choice(Blitter icon, Component name, boolean selected, Runnable onPick) {
+            this(icon, name, selected, onPick, List.of(name));
+        }
+
+        public Choice {
+            tooltip = List.copyOf(tooltip);
+        }
     }
 
     // AE2 states.png 里的工具栏按钮底板，与 AE2WTLib 那枚选择钮用的是同一组。
@@ -120,7 +129,7 @@ public final class ModeDropdownButton extends StatesIconButton {
         var panelY = panelY();
         BackgroundGenerator.draw(panelWidth(), panelHeight(), guiGraphics, panelX, panelY);
 
-        Component hoveredName = null;
+        List<Component> hoveredTooltip = null;
         for (int i = 0; i < entries.size(); ++i) {
             var entry = entries.get(i);
             var itemX = itemX(i);
@@ -135,15 +144,15 @@ public final class ModeDropdownButton extends StatesIconButton {
             entry.icon().dest(itemX + ICON_OFFSET, itemY + ICON_OFFSET + yOffset).zOffset(3).blit(guiGraphics);
 
             if (hovered) {
-                hoveredName = entry.name();
+                hoveredTooltip = entry.tooltip();
             }
         }
 
-        // 列表项只有图标，名字得给出来；但它**不能**走 ITooltip：那只能用一块矩形描述判定区，而
+        // 列表项只有图标，名字与说明得给出来；但它**不能**走 ITooltip：那只能用一块矩形描述判定区，而
         // 「按钮 ∪ 列表」不是矩形，包络会把中间的背景也圈进来（鼠标扫过就弹提示）。所以就地自绘，
         // 命中用的是与绘制同一套 isInItem。
-        if (hoveredName != null) {
-            guiGraphics.renderComponentTooltip(Minecraft.getInstance().font, List.of(hoveredName), mouseX, mouseY);
+        if (hoveredTooltip != null) {
+            guiGraphics.renderComponentTooltip(Minecraft.getInstance().font, hoveredTooltip, mouseX, mouseY);
         }
     }
 

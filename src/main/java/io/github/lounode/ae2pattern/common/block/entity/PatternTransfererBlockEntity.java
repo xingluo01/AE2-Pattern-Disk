@@ -2,9 +2,12 @@ package io.github.lounode.ae2pattern.common.block.entity;
 
 import java.util.List;
 
+import org.jetbrains.annotations.Nullable;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -20,28 +23,26 @@ import appeng.me.helpers.MachineSource;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 
-import io.github.lounode.ae2pattern.common.logic.TransfererOperations;
-import io.github.lounode.ae2pattern.common.pattern.TransferMode;
 import io.github.lounode.ae2pattern.AEPatternRegistries;
+import io.github.lounode.ae2pattern.common.logic.TransferSlotRules;
+import io.github.lounode.ae2pattern.common.logic.TransfererItemHandler;
+import io.github.lounode.ae2pattern.common.logic.TransfererOperations;
+import io.github.lounode.ae2pattern.common.pattern.TransferDirection;
+import io.github.lounode.ae2pattern.common.pattern.TransferMode;
 
 /**
  * Block entity for the pattern transferer.
  *
  * <p>Inventory layout (6 input + 6 application + 1 output):</p>
  * <ul>
- *   <li>6 input slots (index 0..5): accept encoded patterns or populated pattern disks.</li>
- *   <li>6 application slots (index 6..11): target pattern disks that receive transferred patterns.</li>
- *   <li>1 output slot (index 12): temporary storage for blank patterns produced when patterns are extracted.</li>
+ *   <li>6 input slots (index 0..5): left side; holds encoded patterns or pattern disks depending on the mode.</li>
+ *   <li>6 application slots (index 6..11): right side; target pattern disks, or the export output in EXPORT direction.</li>
+ *   <li>1 output slot (index 12): temporary storage for blank patterns produced when patterns are written to disks.</li>
  * </ul>
  *
- * <p>Each server tick it performs one work cycle:</p>
- * <ol>
- *   <li>Blank patterns in the output slot are returned to the connected ME network (if any).</li>
- *   <li>For each input slot: STORE mode transfers encoded patterns into application disks (extract) or
- *       moves patterns from a populated source disk into the application disks (source disk drains);
- *       COPY mode copies patterns from a populated source disk into the application disks while keeping
- *       the source disk's contents.</li>
- * </ol>
+ * <p>方向与子模式决定各槽位收什么、搬运怎么做，规则统一在 {@link TransferSlotRules} 与
+ * {@link TransfererOperations}。对外自动化经 {@link #getItemHandler(Direction)} 全向暴露；
+ * 面开关只决定倒出方向下哪些面允许自动弹出产物。</p>
  */
 public class PatternTransfererBlockEntity extends AENetworkedBlockEntity
         implements InternalInventoryHost, IUpgradeableObject, appeng.blockentity.ServerTickingBlockEntity {
@@ -58,18 +59,75 @@ public class PatternTransfererBlockEntity extends AENetworkedBlockEntity
     /** Number of upgrade slots (accelerator/speed cards). */
     public static final int UPGRADE_SLOT_COUNT = 4;
 
-    /** 转存器工作模式（样板存储 / 样板复写）。 */
-    private TransferMode mode = TransferMode.STORE;
+    /** 六个面全部允许自动弹出的面掩码。 */
+    public static final int ALL_FACE_MASK = (1 << 6) - 1;
+
+    /** 默认所有面都不自动弹出，由玩家在输出配置里开启。 */
+    public static final int DEFAULT_OUTPUT_FACE_MASK = 0;
+
+    /** 转存器搬运方向（倒出样板 / 将样板导入样板磁盘）。 */
+    private TransferDirection direction = TransferDirection.IMPORT;
+
+    /** 「将样板导入样板磁盘」方向下的子模式（复制 / 转存 / 导入）。 */
+    private TransferMode mode = TransferMode.TRANSFER;
+
+    /** 输出配置：按 {@link Direction#ordinal()} 置位，置位的面允许自动弹出产物，默认全部关闭。 */
+    private int faceMask = DEFAULT_OUTPUT_FACE_MASK;
+
+    public TransferDirection getDirection() {
+        return direction;
+    }
 
     public TransferMode getMode() {
         return mode;
     }
 
-    public void setMode(TransferMode mode) {
-        if (this.mode != mode) {
-            this.mode = mode;
+    public boolean setDirection(TransferDirection direction, @Nullable Player player) {
+        return changeMode(direction, this.mode, player);
+    }
+
+    public boolean setTransferMode(TransferMode mode, @Nullable Player player) {
+        return changeMode(this.direction, mode, player);
+    }
+
+    /**
+     * 切换方向或子模式：不合规物品迁到合规侧，机内放不下就退回玩家背包，再不行掉在方块处。
+     *
+     * @return 模式是否真的发生了变化
+     */
+    private boolean changeMode(TransferDirection newDirection, TransferMode newMode, @Nullable Player player) {
+        if (this.direction == newDirection && this.mode == newMode) {
+            return false;
+        }
+        this.direction = newDirection;
+        this.mode = newMode;
+        if (level != null && !level.isClientSide) {
+            TransferSlotRules.migrate(newDirection, newMode, inventory, level, player, worldPosition);
             saveChanges();
         }
+        return true;
+    }
+
+    public int getFaceMask() {
+        return faceMask;
+    }
+
+    /** 该面是否允许自动弹出；{@code null} 视为不限定面。 */
+    public boolean isFaceEnabled(@Nullable Direction face) {
+        if (face == null) {
+            return true;
+        }
+        return (faceMask & (1 << face.ordinal())) != 0;
+    }
+
+    public void toggleFace(Direction face) {
+        faceMask ^= 1 << face.ordinal();
+        saveChanges();
+    }
+
+    public void setAllFaces(boolean enabled) {
+        faceMask = enabled ? ALL_FACE_MASK : 0;
+        saveChanges();
     }
 
     /** 客户端侧 ME 节点状态的镜像；经方块实体流同步。 */
@@ -81,6 +139,9 @@ public class PatternTransfererBlockEntity extends AENetworkedBlockEntity
 
     /** 搬运操作、速率累积与空样板回送都在 {@link TransfererOperations} 里，这里只持有它。 */
     private final TransfererOperations ops;
+
+    /** 对外物品处理器：槽位规则随当前模式实时判断，所有面都可访问。 */
+    private final TransfererItemHandler itemHandler = new TransfererItemHandler(this);
 
     public PatternTransfererBlockEntity(BlockPos pos, BlockState blockState) {
         super(AEPatternRegistries.BE_TRANSFERER.get(), pos, blockState);
@@ -95,8 +156,8 @@ public class PatternTransfererBlockEntity extends AENetworkedBlockEntity
                 .setInWorldNode(true)
                 .setExposedOnSides(java.util.Set.of(Direction.values()));
         // 网格与世界都是拿调用时刻的实况，所以给 Supplier：节点晚于构造器建立，level 则可能为空。
-        this.ops = new TransfererOperations(inventory, upgrades, actionSource,
-                () -> getMainNode().getGrid(), () -> this.level);
+        this.ops = new TransfererOperations(inventory, upgrades, actionSource, this,
+                () -> getMainNode().getGrid(), () -> this.level, this::getBlockPos);
     }
 
     private void onUpgradesChanged() {
@@ -169,6 +230,11 @@ public class PatternTransfererBlockEntity extends AENetworkedBlockEntity
         return inventory;
     }
 
+    /** 对外物品处理器：六面一律可访问，不再按面限制 IO。 */
+    public TransfererItemHandler getItemHandler(@Nullable Direction face) {
+        return itemHandler;
+    }
+
     public static int inputSlot(int index) {
         return INPUT_START + index;
     }
@@ -189,13 +255,14 @@ public class PatternTransfererBlockEntity extends AENetworkedBlockEntity
     }
 
     /**
-     * 跑一个搬运周期。速率（每 tick 几个）、空样板回送与两种模式的搬运都在 {@link TransfererOperations}。
+     * 跑一个搬运周期。速率（每 tick 几个）、空样板回送与各模式的搬运都在 {@link TransfererOperations}。
      */
     private void tickTransfer() {
-        if (ops.tick(mode)) {
+        if (ops.tick(direction, mode, faceMask)) {
             saveChanges();
         }
     }
+
     @Override
     public void onChangeInventory(AppEngInternalInventory inv, int slot) {
         saveChanges();
@@ -216,7 +283,9 @@ public class PatternTransfererBlockEntity extends AENetworkedBlockEntity
         super.saveAdditional(tag, registries);
         inventory.writeToNBT(tag, "inv", registries);
         upgrades.writeToNBT(tag, "upgrades", registries);
+        tag.putString("direction", direction.name());
         tag.putString("mode", mode.name());
+        tag.putInt("outputFaceMask", faceMask);
         ops.writeToNbt(tag, "patternAccumulator");
     }
 
@@ -225,12 +294,39 @@ public class PatternTransfererBlockEntity extends AENetworkedBlockEntity
         super.loadTag(tag, registries);
         inventory.readFromNBT(tag, "inv", registries);
         upgrades.readFromNBT(tag, "upgrades", registries);
-        try {
-            mode = TransferMode.valueOf(tag.getString("mode"));
-        } catch (IllegalArgumentException e) {
-            mode = TransferMode.STORE;
+        String modeName = tag.getString("mode");
+        if (tag.contains("direction")) {
+            direction = parseDirection(tag.getString("direction"));
+            mode = parseMode(modeName);
+        } else {
+            // 老存档只有 mode：STORE 对应 导入方向的转存，COPY 对应 导入方向的复制
+            direction = TransferDirection.IMPORT;
+            if ("COPY".equals(modeName)) {
+                mode = TransferMode.COPY;
+            } else {
+                mode = TransferMode.TRANSFER;
+            }
         }
+        faceMask = tag.contains("outputFaceMask")
+                ? tag.getInt("outputFaceMask") & ALL_FACE_MASK
+                : DEFAULT_OUTPUT_FACE_MASK;
         ops.readFromNbt(tag, "patternAccumulator");
+    }
+
+    private static TransferDirection parseDirection(String name) {
+        try {
+            return TransferDirection.valueOf(name);
+        } catch (IllegalArgumentException e) {
+            return TransferDirection.IMPORT;
+        }
+    }
+
+    private static TransferMode parseMode(String name) {
+        try {
+            return TransferMode.valueOf(name);
+        } catch (IllegalArgumentException e) {
+            return TransferMode.TRANSFER;
+        }
     }
 
     @Override

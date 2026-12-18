@@ -126,6 +126,12 @@ public class AE2PatternDisk {
                 appeng.api.AECapabilities.IN_WORLD_GRID_NODE_HOST,
                 AEPatternRegistries.BE_TRANSFERER.get(),
                 (be, dir) -> (appeng.api.networking.IInWorldGridNodeHost) be);
+        // 转存器对外物品处理器：漏斗/管道/存储总线按面访问，槽位规则随当前模式实时判断。
+        // 面开关只控制自动弹出，不限制对外 IO，所以所有面都暴露能力。
+        event.registerBlockEntity(
+                net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK,
+                AEPatternRegistries.BE_TRANSFERER.get(),
+                (be, dir) -> be.getItemHandler(dir));
         event.registerBlockEntity(
                 appeng.api.AECapabilities.IN_WORLD_GRID_NODE_HOST,
                 AEPatternRegistries.BE_PROVIDER.get(),

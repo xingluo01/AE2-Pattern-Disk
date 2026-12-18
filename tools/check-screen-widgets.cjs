@@ -101,7 +101,7 @@ const SCREEN_TO_STYLE = {
   'PatternDiskAssemblerScreen.java': 'pattern_disk_assembler.json',
   'PatternDiskEncodingTermScreen.java': 'pattern_disk_encoding_terminal.json',
   'PatternDiskManagementTermScreen.java': 'pattern_disk_management_terminal.json',
-  'InstrumentPanelScreen.java': 'pattern_transferer.json',
+  'PatternTransfererScreen.java': 'pattern_transferer.json',
   'DiskEncodingAmountScreen.java': 'set_processing_pattern_amount.json',
   'CraftingEncodingPanel.java': 'pattern_disk_encoding_terminal.json',
   'ProcessingEncodingPanel.java': 'pattern_disk_encoding_terminal.json',
