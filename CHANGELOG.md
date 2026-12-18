@@ -6,6 +6,34 @@
 
 本文件只留**已发布**的版本；待发的改动累积在 [CHANGELOG_UNRELEASED.md](CHANGELOG_UNRELEASED.md)，发版时整段并入。
 
+## [0.9.19] - 2026-12-19
+
+### 新增
+
+- 新增**输出配置**：分别开关转存器六个面是否自动弹出产物，速率与供应器快速抽取相同
+
+### 改进
+
+- 改进**ME样板转存器**：新增倒出方向，每倒出一张样板扣除一张网络空白样板
+- 改进**ME样板转存器**：导入方向分为复制、转存、导入三种模式并限制槽位
+- 改进**ME样板转存器**：导入模式可从网络存储和同类型样板磁盘抽取样板或配方
+- 改进**ME样板转存器**：切换模式时不合规物品自动挪到合规槽位，放不下退回背包或掉落
+
+### 调整与依赖
+
+- 调整**ME样板转存器**的模式按钮图标
+- 调整**标记式样板磁盘供应器**：改用历史橙色全套纹理，含面板形态
+
+### English
+
+- Added **Output Configuration**: toggle auto-eject for each of the transferer's six faces, paced like the provider's fast extraction
+- Improved the **ME Pattern Transferer**: added an Export direction that spends one network blank pattern per pattern
+- Improved the **ME Pattern Transferer**: the Import direction has Copy, Transfer and Import modes with slot rules
+- Improved the **ME Pattern Transferer**: Import mode pulls patterns from network storage and same-type disks
+- Improved the **ME Pattern Transferer**: switching modes moves invalid items to valid slots, inventory or drops
+- Adjusted **ME Pattern Transferer** mode button icons
+- Adjusted the **Marked Pattern Disk Provider** to the historical orange texture set, including the panel form
+
 ## [0.9.18] - 2026-12-13
 
 ### 修复
