@@ -104,6 +104,12 @@ final class ProviderPushTargets {
                 var fromUs = facing.getOpposite();
                 var machine = ICraftingMachine.of(level, adjacentPos, fromUs);
                 if (machine != null && machine.acceptsPlans()) {
+                    if (settings.blockingMode() == ProviderBlockingMode.SMART
+                            && hasForeignInput(level, adjacentPos, level.getBlockEntity(adjacentPos), fromUs, fromUs,
+                                    ownInputs)) {
+                        takenByMachine.add(facing);
+                        continue;
+                    }
                     if (machine.pushPattern(details, inputs, fromUs)) {
                         host.resetCraftingLock();
                         return true;
@@ -126,7 +132,7 @@ final class ProviderPushTargets {
             var fromUs = facing.getOpposite();
 
             if (settings.blockingMode() == ProviderBlockingMode.SMART) {
-                if (hasForeignInput(level, adjacentPos, adjacentBe, fromUs, ownInputs)) {
+                if (hasForeignInput(details, inputs, level, adjacentPos, adjacentBe, fromUs, ownInputs)) {
                     // 目标里已经有别的配方的原料：换一个目标，这才是「智能阻挡」。
                     continue;
                 }
@@ -258,16 +264,35 @@ final class ProviderPushTargets {
         return complete[0] ? Delivery.ALL : Delivery.PARTIAL;
     }
 
-    /** 目标内容快照里是否存在与本样板无关的原料。读不到存储（无 ME 能力）时按「无外来物」处理。 */
-    private static boolean hasForeignInput(ServerLevel level, BlockPos pos, @Nullable BlockEntity be, Direction meSide,
-            Set<AEKey> ownInputs) {
-        var storage = be != null
-                ? level.getCapability(AECapabilities.ME_STORAGE, be.getBlockPos(), be.getBlockState(), be, meSide)
-                : level.getCapability(AECapabilities.ME_STORAGE, pos, meSide);
-        if (storage == null) {
-            return false;
+    /** 按样板各输入声明的接入面检查目标内容；任一实际投递目标混入外来项就阻断。 */
+    private static boolean hasForeignInput(IPatternDetails details, KeyCounter[] inputs, ServerLevel level,
+            BlockPos pos, @Nullable BlockEntity be, Direction meSide, Set<AEKey> ownInputs) {
+        var strategySides = EnumSet.noneOf(Direction.class);
+        for (var counter : inputs) {
+            if (counter == null) {
+                continue;
+            }
+            for (var key : counter.keySet()) {
+                var declared = AdvPatternSupport.accessSide(details, key);
+                strategySides.add(declared != null ? declared : meSide);
+            }
         }
-        return ProviderBlockingRules.hasForeignInput(storage.getAvailableStacks(), ownInputs);
+        if (strategySides.isEmpty()) {
+            strategySides.add(meSide);
+        }
+        for (var strategySide : strategySides) {
+            if (hasForeignInput(level, pos, be, meSide, strategySide, ownInputs)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 目标内容快照里是否存在与本样板无关的原料。读不到存储（无 ME 能力也无外部存储）时按「无外来物」处理。 */
+    private static boolean hasForeignInput(ServerLevel level, BlockPos pos, @Nullable BlockEntity be, Direction meSide,
+            Direction strategySide, Set<AEKey> ownInputs) {
+        var storage = storageAt(level, pos, be, meSide, strategySide);
+        return storage != null && ProviderBlockingRules.hasForeignInput(storage.getAvailableStacks(), ownInputs);
     }
 
     /**
@@ -382,11 +407,19 @@ final class ProviderPushTargets {
     @Nullable
     private static PatternProviderTarget targetAt(ServerLevel level, BlockPos pos, @Nullable BlockEntity be,
             Direction meSide, Direction strategySide, IActionSource src) {
+        var storage = storageAt(level, pos, be, meSide, strategySide);
+        return storage == null ? null : wrap(storage, src);
+    }
+
+    /** 按 AE2 的优先级取目标存储：先 ME 能力，再平台外部存储策略；智能阻挡与实际投递共用这一份解析。 */
+    @Nullable
+    private static MEStorage storageAt(ServerLevel level, BlockPos pos, @Nullable BlockEntity be, Direction meSide,
+            Direction strategySide) {
         var storage = be != null
                 ? level.getCapability(AECapabilities.ME_STORAGE, be.getBlockPos(), be.getBlockState(), be, meSide)
                 : level.getCapability(AECapabilities.ME_STORAGE, pos, meSide);
         if (storage != null) {
-            return wrap(storage, src);
+            return storage;
         }
 
         var strategies = StackWorldBehaviors.createExternalStorageStrategies(level, pos, strategySide);
@@ -397,7 +430,7 @@ final class ProviderPushTargets {
                 external.put(entry.getKey(), wrapper);
             }
         }
-        return external.isEmpty() ? null : wrap(new CompositeStorage(external), src);
+        return external.isEmpty() ? null : new CompositeStorage(external);
     }
 
     private static PatternProviderTarget wrap(MEStorage storage, IActionSource src) {
