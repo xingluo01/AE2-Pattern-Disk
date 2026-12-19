@@ -6,6 +6,16 @@
 
 本文件只留**已发布**的版本；待发的改动累积在 [CHANGELOG_UNRELEASED.md](CHANGELOG_UNRELEASED.md)，发版时整段并入。
 
+## [0.9.20] - 2026-12-19
+
+### 修复
+
+- 修复**智能阻挡**读不到普通机器外部库存、并绕过可接收完整样板计划机器的阻挡检查的问题
+
+### English
+
+- Fixed **Smart Blocking** missing regular machine inventories and skipping blocking on plan-capable machines
+
 ## [0.9.19] - 2026-12-19
 
 ### 新增
