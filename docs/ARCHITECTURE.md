@@ -36,16 +36,16 @@
 | （根包） | 3 | 模组入口 `AE2PatternDisk`、注册表 `AEPatternRegistries`、AECS 在场才注册的 `MeteoritePatternProviderRegistrations` |
 | `api` | 18 | **对外稳定面**。给"搬运磁盘"与"供应样板"的第三方模组用，包路径与签名改动等于破坏兼容 |
 | `common` | 1 | capability 注册入口 `AEPatternDiskCapabilities` |
-| `common/logic` | 15 | 纯逻辑。不依赖菜单、屏幕、网络，可在服务端线程之外读懂 |
+| `common/logic` | 34 | 纯逻辑。不依赖菜单、屏幕、网络，可在服务端线程之外读懂 |
 | `common/menu` | 4 | 这一层只剩共用骨架：`AbstractPatternDiskTermMenu`、`IPatternDiskTerminalHost`、`ClientActionPayload`、转存器菜单 |
-| `common/menu/cell` | 18 | 元件管理终端全套：菜单、搬运、编码槽编辑、两个管理域、驱动器扫描与用量、分区/升级库存 |
-| `common/menu/pattern` | 13 | 样板编码终端、管理终端、三个供应器菜单，以及编码状态机与磁盘索引 |
+| `common/menu/cell` | 22 | 元件管理终端全套：菜单、搬运、编码槽编辑、两个管理域、驱动器扫描与用量、分区/升级库存 |
+| `common/menu/pattern` | 21 | 样板编码终端、管理终端、三个供应器菜单，以及编码状态机与磁盘索引 |
 | `common/menu/assembler` | 3 | 两个装配室的菜单 |
 | `common/menu/slot` | 3 | 终端里的几个特殊槽（样板输出、空白样板、存储元件） |
-| `common/block` | 5 | 方块类 |
-| `common/block/entity` | 9 | 方块实体（含两个带磁盘供应器的抽象基类） |
-| `common/part` | 6 | 线缆面板形态的部件（含面板基类） |
-| `common/pattern` | 5 | 磁盘内容的数据结构、库存适配、容量档、内容版本快照 |
+| `common/block` | 6 | 方块类 |
+| `common/block/entity` | 18 | 方块实体（含两个带磁盘供应器的抽象基类） |
+| `common/part` | 7 | 线缆面板形态的部件（含面板基类） |
+| `common/pattern` | 6 | 磁盘内容的数据结构、库存适配、容量档、内容版本快照 |
 | `common/item` | 2 | 磁盘物品与升级卡包装 |
 | `common/recipe` | 1 | 洗掉磁盘标记的合成 `ClearDiskMarkRecipe`（见游戏内指南的 pattern disk 页） |
 | `common/util` | 2 | NBT 与掉落物小工具 |
@@ -53,13 +53,13 @@
 | `integration/…` | 59 | 邻居模组适配，一个包一个邻居（15 个子包 + `package-info`） |
 | `config` | 3 | 模组配置 |
 | `client`（客户端源集根） | 2 | 客户端入口 `AE2PatternDiskClient`、物品显示属性 `InitPatternDiskProperties` |
-| `client/gui` | 33 | 屏幕、面板、按钮、表格模型 |
-| `client/integration` | 28 | JEI / EMI / IPN / JECH 与各邻居的客户端侧适配 |
+| `client/gui` | 46 | 屏幕、面板、按钮、表格模型 |
+| `client/integration` | 34 | JEI / EMI / IPN / JECH 与各邻居的客户端侧适配 |
 | `client/sort` | 4 | 排序口径（数值序、阶层表、名字门槛） |
 | `client/render` | 2 | 高效分子装配室的 BEISR 与驱动器高亮 |
 | `mixin` | 1 | `KeySortersMixin`，在客户端源集，见 §7 |
 
-主源集 215 个 `.java`，客户端源集 89 个。
+主源集 223 个 `.java`，客户端源集 89 个。
 
 ### 分层规矩
 
@@ -261,7 +261,7 @@
 
 ### 3.5 编码终端与管理终端
 
-编码终端 = 菜单 `PatternDiskEncodingTermMenu`（2324 行）+ 屏幕 `client/gui/PatternDiskEncodingTermScreen.java`（1091 行）。菜单里塞了四套常规编码模式、磁盘列表协议、写盘/取盘、标记与命名。屏幕侧有 4 个常规档面板（`CraftingEncodingPanel` / `ProcessingEncodingPanel` / `SmithingTableEncodingPanel` / `StonecuttingEncodingPanel`）、磁盘列表面板 `DiskListPanel`，以及**三个额外档**（高级 `AdvancedEncodingPanel` / 雕凿 `ChiselingEncodingPanel` / 过载 `OverloadedEncodingPanel`）——额外档的图标、可用性、互斥与可见性由屏幕里一张注册表 `List<ExtraTier>` 统一派生，加档流程见 `ENCODING_MODES.md`。
+编码终端 = 菜单 `PatternDiskEncodingTermMenu`（714 行）+ 屏幕 `client/gui/PatternDiskEncodingTermScreen.java`（621 行）。菜单里塞了四套常规编码模式、磁盘列表协议、写盘/取盘、标记与命名。屏幕侧有 4 个常规档面板（`CraftingEncodingPanel` / `ProcessingEncodingPanel` / `SmithingTableEncodingPanel` / `StonecuttingEncodingPanel`）、磁盘列表面板 `DiskListPanel`，以及**三个额外档**（高级 `AdvancedEncodingPanel` / 雕凿 `ChiselingEncodingPanel` / 过载 `OverloadedEncodingPanel`）——额外档的图标、可用性、互斥与可见性由屏幕里一张注册表 `List<ExtraTier>` 统一派生，加档流程见 `ENCODING_MODES.md`。
 
 管理终端继承编码终端的两侧（菜单加 `PatternDiskManagementTermMenu`，屏幕加 `PatternDiskManagementTermScreen`），多出来的是"按机器分组的整表"：行模型 `DiskTableRowBuilder` / `DiskTableRowModel`，盘内样板的搜索与排序 `DiskPatternView`，粘贴过滤 `DiskEntryFilter`。
 
@@ -343,7 +343,7 @@
 
 ## 5. 网络协议
 
-`network` 包共 7 个类，6 个是 payload，另有一个纯客户端的动画状态：
+`network` 包共 10 个类，9 个是 payload，另有一个纯客户端的动画状态：
 
 | 类 | 方向 | 语义 |
 |---|---|---|
@@ -353,6 +353,9 @@
 | `AssemblerAnimationPayload` | 服务端→客户端 | 某个装配单元完成一次合成 |
 | `VisibleDisksPayload` | 客户端→服务端 | 表格当前视口里的序号 |
 | `TerminalViewStatePayload` | 客户端→服务端 | 隐藏空槽、选中盘、搜索范围、附加排序 |
+| `CellHostListPayload` | 服务端→客户端 | 元件管理终端的驱动器与存储元件清单 |
+| `CellHostUpdatePayload` | 服务端→客户端 | 布局不变时同步改变的元件格位 |
+| `CellNoticePayload` | 服务端→客户端 | 元件管理终端的聊天栏反馈消息 |
 | `AssemblerAnimationStatus` | 仅客户端 | 动画状态，不上网 |
 
 菜单里还有两套**字符串协议**，改名字等于改协议：
@@ -400,7 +403,7 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 
 - `assets/ae2_pattern_disk`：`lang`（含 `_zh_cn`）、`models`、`blockstates`、`textures/guis`（终端贴图按 512 网格切片）
 - `data/ae2_pattern_disk`：`recipe`、`loot_table`、`tags`
-- `assets/ae2/screens/ae2_pattern_disk/`：终端布局 JSON（每台机器一份，当前 10 份，改布局先改这里）
+- `assets/ae2/screens/ae2_pattern_disk/`：终端布局 JSON（每台机器一份，当前 19 份，改布局先改这里）
 - `ae2guide` 与 `ae2guide/_zh_cn`：GuideME 指南，中英各一份——**两份要同步改**；页内**不放合成配方展示**（`<RecipeFor>` / `<RecipesFor>` / `<Recipe>` 一律不用），配方统一由 JEI/EMI 呈现——配方一改，手册里的配方就成了过时的说法，而它没人会去更新。
 - `ae2_pattern_disk.mixins.json` + `src/client/java/.../mixin/KeySortersMixin.java`（**客户端源集**）：AE2 物品网格"按 mod"排序在组内比字符串，于是 16k 排在 1k 前；混入在比较器构造处插一脚。只在当前屏幕是本模组终端、"数值排序"开着、且档位是 mod 时生效；`require = 0` 加 `required: false`，AE2 改签名时它只是静默失效
 - `accesstransformer.cfg` / `mods_accessor.cfg`：访问 AE2 的非公开成员
