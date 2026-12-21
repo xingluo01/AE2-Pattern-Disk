@@ -239,7 +239,7 @@ private    String  tierTypeOf(DiskEntry)            // 标记反查优先，没�
 **筛选与策略正交**（`DiskEntryFilter.Query`）：`preferOrder` 是**写入策略**，`isActive()` 不看它，所以
 「筛出哪几张」与「写哪张」互不干涉。`tierGroupByUsage` 遍历的就是**已过滤**的 `diskEntries`，于是
 「筛出两张、在这两张里挑剩余多的」天然成立——这正是导入场景要的行为。策略词只从搜索文本**末尾**剥
-（标记与盘名都可能含空格，按空格切 token 会把 `#铁 厂` 拆坏），打标时也要剥（`stripModifiers`），
+（标记可能含空格，按空格切 token 会把 `铁 厂` 拆坏），打标时也要剥（`stripModifiers`），
 免得 `@order` 被判进磁盘标记里。
 
 **档位 → 该档编出的样板类型**（`ExtraTier.patternTypeId`；常规四档由模式推，不另写表）：
@@ -270,7 +270,7 @@ private    String  tierTypeOf(DiskEntry)            // 标记反查优先，没�
 - **两个终端的「算目标」是两条路，别只改一条**：管理终端是子类，且每帧覆盖一次 `setClientAutoDisks`，
   基类算出的值对它无效。`tierGroupByUsage` 在基类，两侧共用；改口径时请确认两条路都走到。
 - **搜索栏只筛盘、不再选策略**：`DiskEntryFilter.Query.preferOrder` 是写入策略，`isActive()` 不看它。
-  导入配方（JEI/EMI 点「+」）会把搜索栏自动填上 `#<配方类别>`，这不是副作用，而是**组合技的起手**——
+  导入配方（JEI/EMI 点「+」）会把搜索栏自动填上 `配方类别名`（如 `合成`，不再带 `#`），这不是副作用，而是**组合技的起手**——
   紧接着右键一张盘（管理终端为 Shift+右键），就用搜索栏里的文本给它打标（{@code overwriteMarkFromSearch} → {@code bindSearchMark}），
   一步把新拿到的、还没标记的盘归到刚导入的那个类别下。
   **不要**把「自动填搜索栏」当成缺陷去拆：拆了组合技就断了。填空之后写盘依旧按剩余空间挑

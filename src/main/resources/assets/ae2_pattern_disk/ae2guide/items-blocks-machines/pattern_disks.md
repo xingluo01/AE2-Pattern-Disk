@@ -63,7 +63,7 @@ Marks are written from that disk list: **right click** (Shift + right click in t
 The encoding terminal folds crafting, smithing and stonecutting marks onto their category name, so a hand-encoded stonecutting disk and one written from an imported stonecutting recipe show the same name and answer the same search. Processing has no single category - each machine has its own - so a hand-encoded processing disk keeps the
 name "Processing pattern".
 
-The mark is also what the `#` search in the encoding terminal's disk list filters on.
+The mark is also what the mark search bar in the encoding terminal's disk list filters on.
 
 To clear a mark, put that disk in a crafting grid on its own: the mark is washed off. A disk that still
 holds patterns does not match.

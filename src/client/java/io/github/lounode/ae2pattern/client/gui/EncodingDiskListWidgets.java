@@ -59,7 +59,7 @@ final class EncodingDiskListWidgets {
             // 切模式清空。类别为空时不填——那会退回模式标记（#mode:...），不是导入者想要的筛选词。
             var imported = menu.getLastImportedCategory();
             if (imported != null && !imported.isEmpty()) {
-                miniSearchField.setValue(DiskEntryFilter.markSearchTerm("#" + imported));
+                setSearchText(DiskEntryFilter.markSearchTerm("#" + imported));
             }
         }
 
@@ -90,11 +90,8 @@ final class EncodingDiskListWidgets {
                     entry.serial()));
         }
 
-        // 搜索过滤：**没有搜索条件就什么都不剔除**（含无标记的空盘）——这是「常态显示」的字面意思，也是旧
-        // 实现写错的地方（它不带任何搜索条件也按标记默认剔一遍）。
-        //
-        // 一个搜索条件只筛它自己那一维：名字搜索只比名字（无标记的盘照常参与，它也有名字），`#` 标记搜索
-        // 只比标记（无标记的盘没东西可匹配，自然不出现）。开关打开 = 无标记的盘不受本次搜索约束，一律留下。
+        // 搜索过滤：**没有搜索条件就什么都不剔除**（含无标记的空盘）——这是「常态显示」的字面意思。搜索栏只按
+        // 标记匹配（不再区分名称搜索与 `#` 标记搜索）；无标记的盘由 showUnmarked 开关决定是否保留。
         // 输入先 strip，免得一串空格被当成搜索条件把列表清空。
         var query = diskSearchQuery();
         if (query.isActive()) {
@@ -255,6 +252,21 @@ final class EncodingDiskListWidgets {
     boolean isDiskSearchActive() {
         var search = miniSearchField.getValue();
         return search != null && !search.isBlank();
+    }
+
+    /**
+     * 同步写搜索框文本与过滤口径。{@code EditBox.setValue} 不会回调 responder，只写控件会让过滤还停在上一个词，
+     * 所以这里把两处一起写（自动填充分类名与右键清空都走这一条）。
+     */
+    void setSearchText(String text) {
+        var value = text == null ? "" : text;
+        miniSearchField.setValue(value);
+        diskListPanel.setSearchText(value);
+    }
+
+    /** 右键清空标记搜索栏（控件值与过滤口径一起清）。 */
+    void clearSearch() {
+        setSearchText("");
     }
 
     /** 子类用：过滤后列表里第 {@code index} 张盘的条目；越界返回 {@code null}。 */

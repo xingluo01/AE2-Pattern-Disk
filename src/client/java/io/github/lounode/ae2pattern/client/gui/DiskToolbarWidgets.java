@@ -159,16 +159,25 @@ final class DiskToolbarWidgets {
         // 右侧紧跟搜索范围轮换按钮（contentSearchScope）。位置与磁盘搜索栏的附属按钮同一摆法。
         this.contentSearchField = widgets.addTextField("contentSearch");
         this.contentSearchField.setPlaceholder(Component.translatable("gui.ae2_pattern_disk.content_search"));
-        this.contentSearchField.setTooltipMessage(List.of(
-                Component.translatable("gui.ae2_pattern_disk.content_search.title"),
-                Component.translatable("gui.ae2_pattern_disk.content_search.hint")));
         this.contentSearchField.setResponder(text -> this.contentSearchText = text == null ? "" : text);
+        updateContentSearchTooltip();
         this.contentSearchScopeButton = new ContentSearchScopeButton(this.searchScope, scope -> {
             this.searchScope = scope;
+            updateContentSearchTooltip();
             // 范围是终端自己的状态（面板写部件 NBT、无线写物品组件），改完得回传才会被记住。
             sendToServer();
         });
         widgets.add("contentSearchScope", this.contentSearchScopeButton.widget());
+    }
+
+    /** 内容搜索栏的提示语只有一行，随右侧过滤模式按钮的当前档位变化。 */
+    private void updateContentSearchTooltip() {
+        var key = switch (this.searchScope) {
+            case INPUT -> "gui.ae2_pattern_disk.content_search.tooltip.input";
+            case OUTPUT -> "gui.ae2_pattern_disk.content_search.tooltip.output";
+            case BOTH -> "gui.ae2_pattern_disk.content_search.tooltip.both";
+        };
+        this.contentSearchField.setTooltipMessage(List.of(Component.translatable(key)));
     }
 
     /** 本屏多出来、需要自己认领的两枚工具栏按钮：隐藏槽位、折叠虚拟样板。 */
@@ -222,6 +231,7 @@ final class DiskToolbarWidgets {
             if (this.contentSearchScopeButton != null) {
                 this.contentSearchScopeButton.setScope(this.searchScope);
             }
+            updateContentSearchTooltip();
         }
         // 「附加排序」开关：服务端值变了就跟随（开屏恢复）；没变而本地与它不同，说明是玩家刚点的，回传。
         if (this.lastServerNaturalSort != menu.viewNaturalSort()) {

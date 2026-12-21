@@ -81,7 +81,7 @@ public class DiskEncodingLogic implements InternalInventoryHost {
     private boolean mergeSameItems = true;
     /**
      * 打开终端时的初始状态：开。它只决定那个按钮一开始亮不亮，过滤口径没有跟着变——没有搜索条件时本来就
-     * 什么都不剔除，这个开关只在 {@code #} 标记搜索时决定无标记的盘留不留下（见 {@code DiskEntryFilter#keep}）。
+     * 什么都不剔除，这个开关只在标记搜索时决定无标记的盘留不留下（见 {@code DiskEntryFilter#keep}）。
      */
     private boolean showUnmarkedDisks = true;
     /** 管理终端：隐藏没有内容的样板供应器槽位（屏幕左侧列表的显示开关）。面板与无线共用这一份状态。 */

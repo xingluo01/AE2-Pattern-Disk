@@ -67,11 +67,13 @@ public final class ContentSearchScopeButton {
             return;
         }
         this.lastTooltipScope = this.scope;
-        this.button.setTooltip(List.of(Component.translatable(switch (this.scope) {
-            case OUTPUT -> "gui.ae2_pattern_disk.search.scope.output";
-            case INPUT -> "gui.ae2_pattern_disk.search.scope.input";
-            case BOTH -> "gui.ae2_pattern_disk.search.scope.both";
-        })));
+        this.button.setTooltip(List.of(
+                Component.translatable("gui.ae2_pattern_disk.search.filter_mode"),
+                Component.translatable(switch (this.scope) {
+                    case OUTPUT -> "gui.ae2_pattern_disk.search.scope.output";
+                    case INPUT -> "gui.ae2_pattern_disk.search.scope.input";
+                    case BOTH -> "gui.ae2_pattern_disk.search.scope.both";
+                })));
     }
 
     private static SearchScope next(SearchScope scope) {

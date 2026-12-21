@@ -24,7 +24,7 @@ A terminal mounted on a network cable that lists every pattern disk on the netwo
 | Header row | One machine (containers sharing a name merge into one row): icon, name, disk count `(n)` |
 | Disk row | Cell 1 is the disk, cells 2-17 are the first 16 patterns on it (slot order); more continue on the rows below, where all 17 cells are patterns |
 
-- **Search**: the box in the lower left follows the encoding terminal's rule: by disk name, or by mark when prefixed with `#`; with JECH installed names and marks match by pinyin and initials.
+- **Search**: the box in the lower left matches disk marks only, no `#` prefix needed; the content search box at the top matches the inputs or outputs inside patterns, and the filter mode button beside it cycles through "Outputs only", "Inputs only" and "Inputs and outputs". Both search boxes clear on right click; with JECH installed marks and contents match by pinyin and initials.
 - **Sorting**: the two AE2 sort buttons act on the patterns inside each disk. "By name" compares the name shown in the cell (the output's name); "by mod" groups by the output's mod first and then compares names; "by amount" has nothing to compare and keeps the disk's own order. The arrow flips ascending and descending.
 - **Additional sort**: while sorting by mod an extra toggle appears, acting on the patterns inside each disk, with the same rule as the toggle of that name in the [ME Pattern Disk Encoding Terminal](pattern_disk_encoding_terminal.md).
 - **Scroll**: the table scrolls when it is longer than the view.
@@ -55,7 +55,7 @@ Notes:
 
 - Patterns are materialised: taking one out of a disk spends a blank pattern from the terminal's blank-pattern slot first and from the ME network once the slot is empty, the same accounting the pattern access terminal uses; with neither it cannot be taken out. Writing it back returns that blank pattern to the slot first and to the network only once it is full. A disk itself is an ordinary item and costs nothing to take out.
 - When storing a disk, the container's first free slot is used automatically, and an occupied disk cell is never swapped. Chat stays silent: the table and the container show the result.
-- Unmarked disks take part in name searches only and never appear in a `#` search; the toggle beside the search box keeps them listed regardless.
+- Unmarked disks never appear in mark search results; the toggle beside the search box keeps them listed regardless.
 
 ## Encoding area
 

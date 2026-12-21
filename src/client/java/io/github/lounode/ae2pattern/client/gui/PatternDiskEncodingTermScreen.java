@@ -196,11 +196,9 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
         this.miniSearchField = widgets.addTextField("miniSearch");
         this.miniSearchField.setPlaceholder(Component.translatable("gui.ae2_pattern_disk.encoding_terminal.disk_search"));
         // 走 AE2 自己的链路（不是自建 Tooltip）：AEBaseScreen 会给实现 ITooltip 的控件渲染 tooltip，
-        // 并自动把第一行刷白、其余行刷灰，与 AE2 终端搜索框完全一致。
+        // 并自动把第一行刷白、其余行刷灰，与 AE2 终端搜索框完全一致。标记搜索栏只保留一行标题。
         this.miniSearchField.setTooltipMessage(List.of(
-                Component.translatable("gui.ae2_pattern_disk.encoding_terminal.disk_search.title"),
-                Component.translatable("gui.ae2_pattern_disk.encoding_terminal.disk_search.mark_hint"),
-                Component.translatable("gui.ae2_pattern_disk.encoding_terminal.disk_search.clear_hint")));
+                Component.translatable("gui.ae2_pattern_disk.encoding_terminal.disk_search.title")));
         this.miniSearchField.setResponder(text -> diskListPanel.setSearchText(text));
 
         // 编码模式选择钮（左侧工具栏）：按本体展开一列档位，点其中一个直接切过去——不再循环轮换，
@@ -484,6 +482,11 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
         return diskWidgets.isDiskSearchActive();
     }
 
+    /** 右键清空标记搜索栏：控件值与磁盘列表过滤口径一起清（子类接管点击时也要调用这一条）。 */
+    protected void clearDiskSearch() {
+        diskWidgets.clearSearch();
+    }
+
     /** 子类用：过滤后列表里第 {@code index} 张盘的条目；越界返回 {@code null}。 */
     protected @Nullable DiskEntry diskEntryAt(int index) {
         return diskWidgets.diskEntryAt(index);
@@ -550,7 +553,7 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
 
         // 清空后不 return：这一下照旧交给父类，让搜索框拿到焦点（AE2 自己也是这么干的）。
         if (btn == InputConstants.MOUSE_BUTTON_RIGHT && miniSearchField.isMouseOver(xCoord, yCoord)) {
-            miniSearchField.setValue("");
+            clearDiskSearch();
         }
 
         if (minecraft != null && minecraft.options.keyPickItem.matchesMouse(btn)) {

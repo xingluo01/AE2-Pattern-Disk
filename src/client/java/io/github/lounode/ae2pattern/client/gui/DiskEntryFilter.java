@@ -15,19 +15,17 @@ import io.github.lounode.ae2pattern.client.gui.DiskListPanel.DiskEntry;
  * <p><b>没有搜索条件就什么都不剔除</b>（含无标记的空盘）——这是"常态显示"的字面意思，也是旧实现写错的地方
  * （它不带任何搜索条件也按标记默认剔一遍）。</p>
  *
- * <p>一个搜索条件只筛它自己那一维：名字搜索只比名字（无标记的盘照常参与，它也有名字），{@code #} 标记搜索
- * 只比标记（无标记的盘没东西可匹配，自然不出现）。开关打开 = 无标记的盘不受本次搜索约束，一律留下。</p>
- *
- * <p>名字侧走 {@link JechPinyin}：装了 JECH 时中文名可用拼音与首字母搜，没装就退回小写子串。标记侧先用原文
- * 比，再用标记的可读名比——玩家搜的是他看见的那个名字。</p>
+ * <p>搜索栏专注于标记：输入的任何非空文本都按标记匹配，不再需要 {@code #} 前缀（前缀仍可写，会被剥掉以兼容
+ * 旧习惯）；标记侧先用原文比，再用标记的可读名比——玩家搜的是他看见的那个名字。无标记的盘不受普通搜索约束
+ * 时由 {@code showUnmarked} 开关决定是否留下。</p>
  */
 public final class DiskEntryFilter {
 
     /**
      * 解析后的搜索条件。
      *
-     * @param needle       比较用的针（已小写；标记搜索时已去掉前导 {@code #}）
-     * @param markSearch   这一针是标记搜索（输入以 {@code #} 开头）
+     * @param needle       比较用的针（已小写；标记搜索时已去掉可选的旧 {@code #} 前缀）
+     * @param markSearch   这一针是标记搜索（非空输入恒为 true；空输入为 false）
      * @param preferOrder  写了「按列表顺序」修饰词（{@code @order} / {@code @顺位}）——这是**写入策略**，
      *                     不是筛选条件，{@link #isActive()} 不看它。**默认按剩余空间挑**：同组的盘谁还剩得多
      *                     先写谁（大容量盘优先填）；写了它才改成沿列表顺序把一张填满再下一张。
@@ -45,9 +43,12 @@ public final class DiskEntryFilter {
                 return new Query("", false, preferOrder);
             }
             var needle = stripped.toLowerCase(Locale.ROOT);
-            var markSearch = needle.startsWith("#");
+            // 搜索栏只搜标记：所有非空输入都按标记匹配。旧习惯里的前导 `#` 仍可写，剥掉即可；
             // `#` 之后也 strip：玩家习惯输入 `# 合成`，多一个空格不该把结果清空（标记本身也存不下首尾空格）。
-            return new Query(markSearch ? needle.substring(1).strip() : needle, markSearch, preferOrder);
+            if (needle.startsWith("#")) {
+                needle = needle.substring(1).strip();
+            }
+            return new Query(needle, true, preferOrder);
         }
 
         /** 有没有搜索条件。只有空白、或者只有规则本身，都不算。 */
@@ -60,7 +61,7 @@ public final class DiskEntryFilter {
     }
 
     /**
-     * 末尾的写入策略修饰词，如 {@code #合成 @order}、{@code @顺位}。**默认按剩余空间挑**，
+     * 末尾的写入策略修饰词，如 {@code 合成 @order}、{@code @顺位}。**默认按剩余空间挑**，
      * 写它才改成沿列表顺序把一张填满再下一张。
      *
      * <p>只从末尾剥，不是按空格切 token：标记与盘名都可能含空格，切开会把 {@code #铁 厂} 这种搜索拆坏。
@@ -100,22 +101,13 @@ public final class DiskEntryFilter {
             // 无标记：开关打开时一律留下；常态下仅在标记搜索里被筛掉（它没有标记可匹配）。
             return showUnmarked || !query.markSearch();
         }
-        return matchesSearch(entry, query.needle(), query.markSearch());
+        return matchesMark(entry, query.needle());
     }
 
     /** 这张盘有没有标记——标记就是它属于哪个配方类型的记录。 */
     public static boolean hasMark(DiskEntry entry) {
         var mark = entry.stack().get(AEPatternRegistries.DISK_PREFIX.get());
         return mark != null && !mark.isEmpty();
-    }
-
-    /** 磁盘是否匹配当前搜索：{@code markSearch} 时比标记（原文或可读名），否则比显示名。 */
-    private static boolean matchesSearch(DiskEntry entry, String needle, boolean markSearch) {
-        if (markSearch) {
-            return matchesMark(entry, needle);
-        }
-        // 走 JechPinyin：装了 JECH 时中文名可用拼音/首字母搜，没装就是小写子串（见那个类）。
-        return JechPinyin.contains(entry.displayName(), needle);
     }
 
     /** Whether {@code entry} carries a mark matching {@code needle} (already lower-cased). */
@@ -131,9 +123,9 @@ public final class DiskEntryFilter {
         return label != null && JechPinyin.contains(label.getString(), needle);
     }
 
-    /** The search term that selects disks carrying {@code mark}: the {@code #} marker plus its label. */
+    /** The search text that selects disks carrying {@code mark}: its readable name (no {@code #} prefix). */
     public static String markSearchTerm(String mark) {
         var label = PatternDiskMarks.displayName(mark);
-        return "#" + (label == null ? mark : label.getString());
+        return label == null ? mark : label.getString();
     }
 }

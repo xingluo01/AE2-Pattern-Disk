@@ -41,16 +41,12 @@ The terminal scans the whole ME network for pattern disks; pick one and the patt
 
 The lower part of the interface lists the network's pattern disks, every one of them when the search bar is empty, unmarked disks included. The keys a disk cell accepts are in its hover tooltip.
 
-The search bar filters in two ways:
+The search bar matches disk marks only; no `#` prefix is needed (one is stripped if typed), and right-clicking the bar clears it. A mark records which machine or recipe category a disk belongs to, and is written from the disk list by right click (Shift + right click in the management terminal) with that text in the search bar. Crafting, smithing and stonecutting marks fold onto their category name, so a hand-encoded disk and one written from an imported recipe of the same kind answer the same search; processing has no single category, so a hand-encoded processing disk keeps the name "Processing pattern", and a search matching that name finds it.
 
-- **Plain text**: matches the disk's name (with JECH installed, Chinese names also match by pinyin and initials).
-- **Text starting with `#`**: matches the disk's mark. A mark records which machine or recipe category a disk belongs to, and is written from the disk list by right click (Shift + right click in the management terminal) with that text in the search bar. Crafting, smithing and stonecutting marks fold onto their category name, so a hand-encoded disk and one written from an imported recipe of the same kind answer the same search; processing has no single category, so a hand-encoded processing disk keeps the name "Processing pattern",
-and a `#` search matches that name.
-
-The toggle beside the search bar decides whether unmarked disks appear: off filters by the typed text, so a `#` search leaves unmarked disks out; on keeps them listed regardless of the search.
+The toggle beside the search bar decides whether unmarked disks appear: off filters by mark, so unmarked disks are left out; on keeps them listed regardless of the search.
 
 **Marking a fresh disk in one go**: importing a recipe with "+" fills the search bar with that recipe's
-category name (for example `#Crafting`); right click the disk straight after (Shift + right click in the
+category name (for example `Crafting`); right click the disk straight after (Shift + right click in the
 management terminal) and the search bar's text becomes its mark. Policy words at the end of the search
 text, such as `@order`, are not written into the mark. With an empty search bar the same click clears the
 mark.
@@ -75,7 +71,7 @@ write `@order`, or click that disk, to rotate. On success the encoded slot is cl
 
 The "current group" is the pattern kind your mode produces. A disk belongs to it either through an
 identifier mark (`#mode:*` or `#<category id>`) or through the type it was locked to when its first pattern
-was written; a readable category name such as `#Crafting` is for searching only and does not put a disk in a
+was written; a readable category name such as `Crafting` is for searching only and does not put a disk in a
 group. An empty disk - no mark, no lock - belongs to no group and is never written to automatically, and when no disk is in the group, Encode writes nothing and says nothing. To write into an empty disk instead, click that disk.
 
 | Mode | Pattern produced | Type the disk locks to |
