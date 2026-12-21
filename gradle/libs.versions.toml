@@ -8,7 +8,7 @@ jetbrains-annotations = "26.1.0"
 
 ae2 = "19.2.20"
 guideme = "21.1.22"
-jei = "19.76.1.484"
+jei = "19.64.0.455"
 
 [libraries]
 minecraft = { module = "com.mojang:minecraft", version.ref = "minecraft" }

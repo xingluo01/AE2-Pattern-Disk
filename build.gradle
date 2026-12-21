@@ -372,7 +372,7 @@ dependencies {
     //    客户端进世界即崩。1.6.3 的同一个类现在引用的是新包路径，与本地 dev 构建一致。
     //
     // 所以 libs/ 那份 dev 构建不再需要，改走 CurseForge 发布坐标。
-    // 2026-12-21 升到 1.6.4.2（构件 9677920，2026-11-18）：它把 JEI 可选地板抬到 [19.64.0.455,)，所以 libs.versions.toml 的 JEI 同批升 19.76.1.484。
+    // 2026-12-21 升到 1.6.4.2（构件 9677920，2026-11-18）：它把 JEI 可选地板抬到 [19.64.0.455,)，所以 libs.versions.toml 的 JEI 同批抬到 19.64.0.455（先试过最新 19.76.1.484，进世界时把 Data Energistics 的 JEI 配方转移 mixin 弄崩，见下方 JEI 分支注释）。
     // 仍保留 -PeaePlusJar=<jar 路径> 作为应急覆盖：上游再出兼容问题时可换构建，不必等发版。
     def eaePlusJar = providers.gradleProperty('eaePlusJar').map { file(it) }.getOrNull()
     if (eaePlusJar != null) {
@@ -416,7 +416,10 @@ dependencies {
     localRuntime 'maven.modrinth:mekanism:10.7.20.86'
     localRuntime 'maven.modrinth:mekanism-generators:10.7.20.86'
     localRuntime 'maven.modrinth:mekanism-tools:10.7.20.86'
-    localRuntime 'maven.modrinth:embeddium:1.0.15+mc1.21.1'
+    // 客户端渲染优化器：Sodium 0.6.13（Pb3OXVqC，1.21.1 NeoForge 正式版，1.21.1 线长期稳定版）。
+    // 2026-12-21 先试过 0.8.15（npJ9iftz，0.8 回移植分支），进主界面极卡顿，故退回 0.6.13。
+    // 仅 dev-only localRuntime，不进编译依赖与发布产物；会自带 4 个 Forgified Fabric API 子模块（mod 列表 +4）。
+    localRuntime 'maven.modrinth:sodium:Pb3OXVqC'
     // AE2 Omni Cells: mixed-type storage cells (items+fluids in one cell, up to 256m tiers) used to
     // build storage test setups the vanilla cell tiers cannot cover. Dev-only (localRuntime).
     // Modrinth version id k444ySGT = AE Omni Cells 1.1.6 for 1.21.1 neoforge.
@@ -570,7 +573,9 @@ dependencies {
     // **例外：`-Pemi` 口径开不了**——它把 emi 加进运行期，而 DE 的 emi 地板是 [1.1.24+1.21.1,)、本仓
     // libs.versions.toml 钉的是 1.1.22+1.21.1；FML 对**已安装的**可选依赖同样做版本检查，那个口径会直接加载失败。
     // 要恢复 EMI 口径得把 libs.versions.toml 的 emi 抬到 ≥1.1.24（本轮未验证）。
-    // 2026-12-21 升到 3.4.0（构件 9449535，2026-11-05）：必需地板 ldlib2 [2.2.44,) 由 LDlib 2.2.52 满足，JEI 可选地板 >=19.56.0.433 由 19.76.1.484 满足。
+    // 2026-12-21 升到 3.4.0（构件 9449535，2026-11-05）：必需地板 ldlib2 [2.2.44,) 由 LDlib 2.2.52 满足，JEI 可选地板 >=19.56.0.433 由 19.64.0.455 满足。
+    // 它的 DomainChunkRenderMixin 向 LevelRenderer.renderSectionLayer 注入 @WrapOperation，与 Embeddium 1.0.15
+    // 确定冲突（实机启动崩在 mod 构造阶段）；但与 Sodium 0.8.15 已实机验证可同时加载并进主界面（2026-12-21）。
     localRuntime 'curse.maven:data-energistics-1565514:9449535'            // 3.4.0（原 3.3.5 = 9095664）
     // 用版本 id 而不是版本号：Modrinth 上 configuration 的 3.1.1 有 fabric / neoforge / forge 三个
     // 同名版本，写 3.1.1 会被解析到 forge 那份——FML 直接跳过该 jar（"is for Minecraft Forge or an
@@ -638,8 +643,13 @@ dependencies {
     // 核对时用 -Pemi 启动（EMI 仍保留编译期兼容，见上面的 clientCompileOnly(libs.emi)）。
     //
     // JEI 走官方 maven，不进 libs/：libs/ 那份策略只给没有公共 maven 的本地 mod（目前只有 AECS）。
-    // 版本以 libs.versions.toml 的 jei 钉位为准：2026-12-21 随 EAE+ 1.6.4.2 的 [19.64.0.455,) 地板升到 19.76.1.484，
+    // 版本以 libs.versions.toml 的 jei 钉位为准：2026-12-21 随 EAE+ 1.6.4.2 的 [19.64.0.455,) 地板抬到 19.64.0.455，
     // 不再停留在 19.56.0.438；EAE+ 的终端兼容层要求不低于这个地板。
+    // 不能取最新 19.76.1.484：JEI 在后继版本把 RecipeTransferService 的私有 5 参
+    // transferRecipe(AbstractContainerScreen, IRecipeLayoutDrawable, Player, boolean, boolean) 内联掉了，
+    // Data Energistics 3.4.0 的 viewer.jei.RecipeTransferServiceMixin 以 @WrapMethod 瞄准它，JEI 运行时一启动
+    // 就 InvalidInjectionException（进世界加载配方时崩）。19.64.0.455 仍保留该方法，且满足全部已装模组的地板：
+    // EAE+ [19.64.0.455,)、DE [19.56.0.433,)、LDlib2 [19.51.0.417,)、Polymorph [19.52.0.421,)、本模组 [19.52.0,20)。
     if (project.hasProperty('emi')) {
         localRuntime(libs.emi)
     } else {
