@@ -4,6 +4,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 import appeng.api.inventories.InternalInventory;
@@ -40,6 +41,8 @@ public class BatchAssemblerMenu extends UpgradeableMenu<BatchAssemblerBlockEntit
 
         registerClientAction("cancel_craft", host::cancelAndReturnContents);
         registerClientAction("set_batch_mode", Boolean.class, host::setFastBatchMode);
+        registerClientAction("open_cell_config", Integer.class,
+                slot -> host.openCellConfig(getPlayer(), slot));
 
         if (isServerSide()) {
             // Full sync happens before the first broadcastChanges, so seed the field here to avoid a
@@ -75,6 +78,19 @@ public class BatchAssemblerMenu extends UpgradeableMenu<BatchAssemblerBlockEntit
 
     public boolean isFastBatchMode() {
         return fastBatchMode;
+    }
+
+    /**
+     * 客户端请求打开某个存储元件的配置界面；只认本机的元件槽，其他槽位返回 {@code false}。
+     *
+     * @return 是否已发出打开请求
+     */
+    public boolean requestCellConfig(Slot slot) {
+        if (!(slot instanceof CellSlot cellSlot)) {
+            return false;
+        }
+        sendClientAction("open_cell_config", cellSlot.getContainerSlot());
+        return true;
     }
 
     @Override

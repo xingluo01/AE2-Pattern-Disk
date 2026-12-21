@@ -49,8 +49,19 @@ public final class BatchPatternAnalyser {
      * <p>卡数变了就换池：旧池的线程不该空转，而每张卡代表的线程数必须与实际线程数一致，否则「速度卡没
      * 生效」会变成一个查不出来的现象。</p>
      */
+    /**
+     * 当前加速卡允许的并发线程数：{@code 1 << min(4, 卡数)}，0 张 1 条、4 张 16 条。
+     *
+     * <p>分析与下单线程共用这个并发度：分析池按它开线程，机器同时承纳的样板下单线程也按它限流。
+     * 卡数超过 4 时仍夹在 16，避免升级库存被外部手段塞进更多卡后把线程池拉爆。</p>
+     */
+    public int maxThreads() {
+        int cards = Math.min(4, Math.max(0, speedCards.getAsInt()));
+        return 1 << cards;
+    }
+
     public ExecutorService pool() {
-        int wanted = 1 << speedCards.getAsInt();
+        int wanted = maxThreads();
         if (wanted <= 1) {
             shutdown();
             return null;
@@ -77,7 +88,7 @@ public final class BatchPatternAnalyser {
      * having to touch its inventory, and a no-op when the count is unchanged.</p>
      */
     public void onSpeedCardsChanged(int cards) {
-        if (workerCount > 0 && (1 << cards) != workerCount) {
+        if (workerCount > 0 && (1 << Math.min(4, Math.max(0, cards))) != workerCount) {
             shutdown();
         }
     }

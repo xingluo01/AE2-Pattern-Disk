@@ -21,4 +21,13 @@ public interface BatchPatternReceiver {
      * 实现必须全有或全无：返回 {@code false} 时不得改动任何内部状态。
      */
     boolean acceptPatternBatch(IPatternDetails patternDetails, KeyCounter[] inputTotal, long craftCount);
+
+    /**
+     * 带请求来源的整批交接：来源为玩家或自动化，未知时传 {@code null}。默认实现忽略来源，转发给
+     * 三参版本，兼容未追踪来源的第三方接入路径。
+     */
+    default boolean acceptPatternBatch(IPatternDetails patternDetails, KeyCounter[] inputTotal, long craftCount,
+            @Nullable BatchRequestSource source) {
+        return acceptPatternBatch(patternDetails, inputTotal, craftCount);
+    }
 }

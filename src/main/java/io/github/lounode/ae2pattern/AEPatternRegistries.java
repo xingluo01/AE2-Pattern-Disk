@@ -43,6 +43,7 @@ import io.github.lounode.ae2pattern.common.block.entity.PatternTransfererBlockEn
 import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
 import io.github.lounode.ae2pattern.integration.ae2wtlib.WirelessPatternDiskTerminalItem;
 import io.github.lounode.ae2pattern.common.menu.assembler.BatchAssemblerMenu;
+import io.github.lounode.ae2pattern.common.menu.assembler.BatchCellConfigMenu;
 import io.github.lounode.ae2pattern.common.menu.assembler.PatternDiskAssemblerMenu;
 import io.github.lounode.ae2pattern.common.menu.pattern.MarkedPatternDiskProviderMenu;
 import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskProviderMenu;
@@ -328,6 +329,9 @@ public final class AEPatternRegistries {
 
     public static final DeferredHolder<MenuType<?>, MenuType<BatchAssemblerMenu>> MENU_BATCH_ASSEMBLER = MENUS
             .register("batch_molecular_assembler", () -> BatchAssemblerMenu.TYPE);
+
+    public static final DeferredHolder<MenuType<?>, MenuType<BatchCellConfigMenu>> MENU_BATCH_CELL_CONFIG = MENUS
+            .register("batch_cell_config", () -> BatchCellConfigMenu.TYPE);
 
     public static final DeferredHolder<MenuType<?>, MenuType<PatternDiskEncodingTermMenu>> MENU_PATTERN_DISK_ENCODING_TERMINAL = MENUS
             .register("pattern_disk_encoding_terminal", () -> PatternDiskEncodingTermMenu.TYPE);

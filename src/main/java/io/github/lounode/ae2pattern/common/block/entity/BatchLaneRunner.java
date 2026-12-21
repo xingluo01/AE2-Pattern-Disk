@@ -1,7 +1,10 @@
 package io.github.lounode.ae2pattern.common.block.entity;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -19,6 +22,7 @@ import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 
 import io.github.lounode.ae2pattern.common.logic.BatchLane;
 import io.github.lounode.ae2pattern.common.logic.BatchPatternAnalyser;
+import io.github.lounode.ae2pattern.common.logic.BatchRequestSource;
 import io.github.lounode.ae2pattern.common.logic.BatchSynthesisEngine;
 import io.github.lounode.ae2pattern.common.logic.BatchWorkState;
 import io.github.lounode.ae2pattern.common.logic.CellBuffer;
@@ -53,15 +57,18 @@ final class BatchLaneRunner {
     private final BatchSynthesisEngine engine;
 
     /**
-     * 两条任务通道。轻载通道收零散的小订单，重载通道收整批 hand-over 与攒起来的大订单；两条道各有自己的
-     * 静默窗口、分批分类与操作预算，于是大订单的持续到货不会再把小订单的计时拨回去。判定与记账都在
-     * {@link BatchLane}，这里只决定谁进哪条道。
+     * 每个样板一条独立的下单线程：它有自己的队列、自己的静默窗口、自己的小批统计与批龄上限。
+     *
+     * <p>线程数由加速卡决定（{@code 1 << 卡数}，0 张 1 条、4 张 16 条）。同一条样板的后续到货只拨回
+     * 它自己那条线程的时钟，不会影响别的样板；线程数已满时新样板被拒收（留给 CPU 下一 tick 重试），
+     * 已有样板的到货不受影响。</p>
      */
-    private final BatchLane<IPatternDetails> lightLane;
-    private final BatchLane<IPatternDetails> bulkLane;
+    private final Map<IPatternDetails, BatchLane<IPatternDetails>> orderThreads = new LinkedHashMap<>();
 
-    /** 两条通道，按调度顺序：轻载先跑，重载拿剩下的预算。 */
-    private final List<BatchLane<IPatternDetails>> lanes;
+    /** 当前允许同时承纳的样板下单线程数，由加速卡数量决定。 */
+    int maxOrderThreads() {
+        return analyser.maxThreads();
+    }
 
     /**
      * What the machine is doing, or why it is not doing it. 值域与每档含义在 {@link BatchWorkState}：
@@ -110,38 +117,38 @@ final class BatchLaneRunner {
         this.analyser = analyser;
         this.parallelSlots = parallelSlots;
         this.exposedPatterns = exposedPatterns;
-        this.lightLane = new BatchLane<>(BatchTuning.BATCH_AGE_LIMIT_TICKS);
-        this.bulkLane = new BatchLane<>(BatchTuning.BATCH_AGE_LIMIT_TICKS);
-        this.lanes = List.of(lightLane, bulkLane);
         // 能量与状态回写是执行引擎跟本机借的两样东西：网格不属于它，状态栏也不属于它。
         this.engine = new BatchSynthesisEngine(cellBuffer, plans, returns, level, position, power,
                 s -> workState = s);
     }
 
-    /** @return how many assembly jobs are still queued on both lanes. */
+    /** @return how many assembly jobs are still queued across all order threads. */
     long getQueuedJobCount() {
-        return lightLane.queuedJobs() + bulkLane.queuedJobs();
+        long total = 0;
+        for (var thread : orderThreads.values()) {
+            total += thread.queuedJobs();
+        }
+        return total;
     }
 
     /**
-     * @return the quiet ticks still needed before the earliest lane runs, or 0 when one is free to run now
+     * @return the quiet ticks still needed before the earliest order thread runs, or 0 when one is due now
      */
     int getTicksUntilBatch() {
         long now = host.gameTimeNow();
         int window = batchIdleTicks();
         int wait = Integer.MAX_VALUE;
-        if (!lightLane.isEmpty()) {
-            wait = lightLane.ticksUntilRun(now, window);
-        }
-        if (!bulkLane.isEmpty()) {
-            wait = Math.min(wait, bulkLane.ticksUntilRun(now, window));
+        for (var thread : orderThreads.values()) {
+            if (!thread.isEmpty()) {
+                wait = Math.min(wait, thread.ticksUntilRun(now, window));
+            }
         }
         return wait == Integer.MAX_VALUE ? 0 : wait;
     }
 
-    /** @return whether neither lane has anything left to assemble. */
+    /** @return whether no order thread has anything left to assemble. */
     private boolean queueEmpty() {
-        return lightLane.isEmpty() && bulkLane.isEmpty();
+        return orderThreads.isEmpty();
     }
 
     /** @return what the machine is doing, or why it is not doing it. */
@@ -192,21 +199,25 @@ final class BatchLaneRunner {
             delivery.drainOutputs();
         }
         int window = batchIdleTicks();
-        // 每一条道各自算自己的窗口：一条道上的到货不会把另一条道的计时拨回去，这正是通道存在的意义。
-        boolean lightDue = lightLane.isDue(now, window);
-        boolean bulkDue = bulkLane.isDue(now, window);
+        // 每条下单线程各自算自己的窗口：一条线程上的到货不会把别条线程的计时拨回去。
+        List<BatchLane<IPatternDetails>> due = new ArrayList<>();
+        for (var thread : orderThreads.values()) {
+            if (thread.isDue(now, window)) {
+                due.add(thread);
+            }
+        }
         // Restated every evaluation so a reason cannot outlive the situation that produced it; a run below
         // overwrites it with whatever it ran into.
         if (queueEmpty()) {
             workState = pendingWork ? BatchWorkState.RETURNING_OUTPUTS : BatchWorkState.IDLE;
-        } else if (!lightDue && !bulkDue) {
+        } else if (due.isEmpty()) {
             workState = BatchWorkState.WAITING_FOR_MATERIAL;
         }
-        // A batch starts only while its own lane is genuinely quiet - or when that lane's backlog has waited
-        // long enough to be let through regardless. Nothing forces a batch through on a plain timer otherwise.
+        // A thread starts only while it is genuinely quiet - or when its backlog has waited long enough to be
+        // let through regardless. Nothing forces a batch through on a plain timer otherwise.
         boolean worked = false;
-        if (lightDue || bulkDue) {
-            worked = runLanes(now, lightDue, bulkDue);
+        if (!due.isEmpty()) {
+            worked = runThreads(due, now);
         }
         if (worked || pendingWork) {
             idleFlushDone = false;
@@ -239,36 +250,39 @@ final class BatchLaneRunner {
     }
 
     /**
-     * 跑两条通道，总额度 {@link BatchTuning#OPERATIONS_PER_RUN}。
+     * 跑本轮所有就绪的下单线程，总额度 {@link BatchTuning#OPERATIONS_PER_RUN}。
      *
-     * <p>两条都就绪时轻载通道先跑、只拿 {@link BatchTuning#LIGHT_OPERATION_SHARE}，其余留给重载通道；只有一条就绪时
-     * 它拿满。先轻后重是有意的：小订单短，通常几个操作就清空，剩下的预算正好交给重订单，而不是让大订单把整轮
-     * 吃光。</p>
+     * <p>每个就绪线程拿到均分份额（至少 1 个操作），互不挤占：16 条线程同时就绪时每条 8 个操作，
+     * 单条线程就绪时它拿满 128 个。一个线程的订单跑完后立刻从线程表里释放，腾出的名额下一 tick
+     * 就能承接新样板。</p>
      *
-     * @return 是否有任何一条通道真的组出了东西
+     * @return 是否有任何线程真的组出了东西
      */
-    private boolean runLanes(long now, boolean lightDue, boolean bulkDue) {
-        if (!lightDue && !bulkDue) {
+    private boolean runThreads(List<BatchLane<IPatternDetails>> due, long now) {
+        if (due.isEmpty()) {
             return false;
         }
-        // 计划只在这里补齐一次：两条通道共用一个缓存，按单条道传 live 会在缓存超限时把另一条道的计划
-        // 也丢给回收。这一步只读样板数据，是整轮里唯一可以离开服务端线程的部分。
+        // 计划只在这里补齐一次：所有线程共用一个缓存。这一步只读样板数据，是整轮里唯一可以离开
+        // 服务端线程的部分。
         var live = queuedPatterns();
         plans.prepare(live, live, analyser.pool(), analyser::reportFailure);
 
-        if (lightDue && bulkDue) {
-            int lightBudget = BatchTuning.OPERATIONS_PER_RUN <= 1
-                    ? BatchTuning.OPERATIONS_PER_RUN
-                    : Math.min(BatchTuning.OPERATIONS_PER_RUN - 1, BatchTuning.LIGHT_OPERATION_SHARE);
-            int used = runLane(lightLane, lightBudget, now);
-            // 不用短路：重载通道的这一轮不能因为轻载通道已经跑出东西就被跳过。
-            boolean workedBulk = runLane(bulkLane, BatchTuning.OPERATIONS_PER_RUN - used, now) > 0;
-            return used > 0 || workedBulk;
+        int remaining = BatchTuning.OPERATIONS_PER_RUN;
+        boolean worked = false;
+        for (int i = 0; i < due.size(); i++) {
+            var thread = due.get(i);
+            if (remaining <= 0 || thread.isEmpty()) {
+                continue;
+            }
+            int threadsLeft = due.size() - i;
+            int budget = Math.min(remaining, Math.max(1, remaining / threadsLeft));
+            int used = runLane(thread, budget, now);
+            remaining -= used;
+            worked |= used > 0;
         }
-        if (lightDue) {
-            return runLane(lightLane, BatchTuning.OPERATIONS_PER_RUN, now) > 0;
-        }
-        return runLane(bulkLane, BatchTuning.OPERATIONS_PER_RUN, now) > 0;
+        // 已清空的线程在这里释放；留着一条空线程只会白占加速卡给的名额。
+        orderThreads.entrySet().removeIf(entry -> entry.getValue().isEmpty());
+        return worked;
     }
 
     /**
@@ -382,11 +396,9 @@ final class BatchLaneRunner {
         return budget - operations;
     }
 
-    /** 两条通道上的全部样板。 */
+    /** 所有下单线程上的全部样板。 */
     private Set<IPatternDetails> queuedPatterns() {
-        var all = new HashSet<IPatternDetails>(lightLane.patterns());
-        all.addAll(bulkLane.patterns());
-        return all;
+        return new HashSet<IPatternDetails>(orderThreads.keySet());
     }
 
     /**
@@ -395,8 +407,8 @@ final class BatchLaneRunner {
      */
     private Set<AEKey> queuedInputKeys() {
         var keys = new HashSet<AEKey>();
-        for (var lane : lanes) {
-            for (var pattern : lane.patterns()) {
+        for (var thread : orderThreads.values()) {
+            for (var pattern : thread.patterns()) {
                 var plan = plans.get(pattern);
                 if (plan == null) {
                     continue;
@@ -422,11 +434,12 @@ final class BatchLaneRunner {
         return queuedInputKeyCache;
     }
 
-    /** 清空两条通道及其窗口统计，并作废输入键快照。 */
+    /** 清空全部下单线程及其窗口统计，并作废输入键快照。 */
     void clearLanes() {
-        for (var lane : lanes) {
-            lane.clear();
+        for (var thread : orderThreads.values()) {
+            thread.clear();
         }
+        orderThreads.clear();
         queuedInputKeyCache = Set.of();
         queuedInputKeyCacheTick = -1;
     }
@@ -445,19 +458,19 @@ final class BatchLaneRunner {
      * compensation would multiply the total output beyond the ordered amount.
      */
     boolean acceptPush(IPatternDetails patternDetails, KeyCounter[] inputHolder) {
-        if (!(patternDetails instanceof IMolecularAssemblerSupportedPattern)) {
-            // Only crafting / smithing / stonecutting can be executed here. Accepting an AE processing
-            // pattern would let the machine turn whatever was pushed in into the pattern's outputs.
+        return acceptPush(patternDetails, inputHolder, null);
+    }
+
+    /** 带请求来源的单份推送：来源决定原料能写进哪些存储元件。 */
+    boolean acceptPush(IPatternDetails patternDetails, KeyCounter[] inputHolder,
+            @Nullable BatchRequestSource source) {
+        if (!isSupportedPattern(patternDetails)) {
             return false;
         }
-        if (patternDetails.getInputs().length == 0) {
-            // Defensive: a pattern without inputs would queue forever as an empty freebie.
+        if (!host.canAcceptPlans() || !canAdmit(patternDetails)) {
             return false;
         }
-        if (!host.canAcceptPlans()) {
-            return false;
-        }
-        if (!delivery.bufferInputs(inputHolder)) {
+        if (!delivery.bufferInputs(inputHolder, source)) {
             // 拒收就封本 tick，理由同 {@link #acceptPatternBatch}。
             denyParallelSlots(patternDetails);
             return false;
@@ -469,6 +482,22 @@ final class BatchLaneRunner {
         return true;
     }
 
+    /** 所有推送入口共用的样板门槛：只接装配室能执行的配方，且不接受没有输入的样板。 */
+    private static boolean isSupportedPattern(IPatternDetails patternDetails) {
+        return patternDetails instanceof IMolecularAssemblerSupportedPattern
+                && patternDetails.getInputs().length > 0;
+    }
+
+    /**
+     * 是否还有下单线程名额承接这条样板：已经在队列里的样板沿用原有线程，不占新名额；新样板需要空闲线程，
+     * 上限由加速卡数量决定（{@code 1 << 卡数}，最多 16）。名额满时拒收，让 CPU 下一 tick 重试，而不是
+     * 无限堆积互相拨乱时钟的样板。
+     */
+    boolean canAdmit(IPatternDetails patternDetails) {
+        return patternDetails != null
+                && (orderThreads.containsKey(patternDetails) || orderThreads.size() < maxOrderThreads());
+    }
+
     /**
      * Takes a whole batch in one hand-over. {@code inputTotal} is the complete input for {@code craftCount}
      * crafts - not one copy of it - which is how NEO ECO's parallel dispatch states the contract, and why
@@ -478,20 +507,22 @@ final class BatchLaneRunner {
      * are booked, or the counters are left untouched and ECO keeps the material.</p>
      */
     boolean acceptPatternBatch(IPatternDetails patternDetails, KeyCounter[] inputTotal, long craftCount) {
+        return acceptPatternBatch(patternDetails, inputTotal, craftCount, null);
+    }
+
+    /** 带请求来源的整批交接：来源决定原料能写进哪些存储元件。 */
+    boolean acceptPatternBatch(IPatternDetails patternDetails, KeyCounter[] inputTotal, long craftCount,
+            @Nullable BatchRequestSource source) {
         if (craftCount <= 0) {
             return false;
         }
-        if (!(patternDetails instanceof IMolecularAssemblerSupportedPattern)) {
-            // Same gate as the single-craft intake: only crafting / smithing / stonecutting runs here.
+        if (!isSupportedPattern(patternDetails)) {
             return false;
         }
-        if (patternDetails.getInputs().length == 0) {
+        if (!host.canAcceptPlans() || !canAdmit(patternDetails)) {
             return false;
         }
-        if (!host.canAcceptPlans()) {
-            return false;
-        }
-        if (!delivery.bufferInputs(inputTotal)) {
+        if (!delivery.bufferInputs(inputTotal, source)) {
             // 拒收后不能只清缓存：元件被回滚过、探测是确定性的，重算会给出同一个过大的数（多输入样板逐 key
             // 模拟时各自以为能独占整片空闲），ECO 拿着它再交一次、再被拒，同 tick 内出不去。封本 tick。
             denyParallelSlots(patternDetails);
@@ -502,9 +533,8 @@ final class BatchLaneRunner {
     }
 
     /**
-     * Books {@code jobs} arrivals of one pattern and re-arms the batch window. Both intake paths end here:
-     * AE2's one-craft push, and NEO ECO's parallel hand-over that delivers a whole batch of crafts - with
-     * their complete input sets - in a single call.
+     * 把一次到货记到该样板自己的下单线程上，并重新武装那条线程的静默窗口。两条入口（AE2 逐份推送、
+     * 第三方整批交接）都在这里汇合。
      */
     private void bookArrival(IPatternDetails patternDetails, long jobs) {
         long now = host.gameTimeNow();
@@ -521,40 +551,20 @@ final class BatchLaneRunner {
     }
 
     /**
-     * 把一次到货放进它该去的通道。
-     *
-     * <p>判定只看两件事，因为机器知道的信息就只有这两件：这一次 hand-over 带了几件，以及这个样板已在轻载
-     * 通道上攒了多少。整批交付（并行接入路径）一次就是多件，直接进重载通道；单件推送先当小订单，等它累计到
-     * {@link BatchTuning#PROMOTE_TO_BULK_JOBS} 再迁过去——一条大订单走 AE2 原生路径时只能靠件数认出来。</p>
-     *
-     * <p>迁移会把整份剩余件数原样搬过去，而不是重开一份：CPU 已经为这些件数过账，搬丢了就是少交货。
-     * 搬过去的同时批龄从头算——重载通道的积压起点是这次迁移的时刻，所以迁过来的件数最多等一个
-     * {@link BatchTuning#BATCH_AGE_LIMIT_TICKS}，不会继承轻载通道上已经等过的那段。</p>
+     * 把一次到货放进该样板自己的下单线程；线程不存在且名额已满时不应走到这里（接料前已经用
+     * {@link #canAdmit} 拦过），兜底退化为不插入新线程。
      */
     private void routeArrival(IPatternDetails patternDetails, long jobs, long now) {
-        int idleResetTicks = batchIdleTicks() * BatchLane.IDLE_RESET_WINDOWS;
-        // 已经在重载通道上的样板不再回头：它已经是大订单了。
-        if (bulkLane.contains(patternDetails)) {
-            bulkLane.arrive(patternDetails, jobs, now, idleResetTicks);
-            return;
-        }
-        if (lightLane.contains(patternDetails)) {
-            long held = lightLane.remainingOf(patternDetails);
-            if (held + jobs < BatchTuning.PROMOTE_TO_BULK_JOBS) {
-                lightLane.arrive(patternDetails, jobs, now, idleResetTicks);
+        var thread = orderThreads.get(patternDetails);
+        if (thread == null) {
+            if (orderThreads.size() >= maxOrderThreads()) {
                 return;
             }
-            // 攒够了：整份迁到重载通道，剩下的这点要在长窗口里聚合，而不是被短窗一件一件磨。
-            lightLane.remove(patternDetails);
-            bulkLane.arrive(patternDetails, held + jobs, now, idleResetTicks);
-            return;
+            thread = new BatchLane<>(BatchTuning.BATCH_AGE_LIMIT_TICKS);
+            orderThreads.put(patternDetails, thread);
         }
-        if (jobs > 1) {
-            // 整批 hand-over：并行接入路径一次给出一份完整的多件任务。
-            bulkLane.arrive(patternDetails, jobs, now, idleResetTicks);
-            return;
-        }
-        lightLane.arrive(patternDetails, jobs, now, idleResetTicks);
+        int idleResetTicks = batchIdleTicks() * BatchLane.IDLE_RESET_WINDOWS;
+        thread.arrive(patternDetails, jobs, now, idleResetTicks);
     }
 
     // ---- parallel slots -----------------------------------------------------
@@ -587,7 +597,7 @@ final class BatchLaneRunner {
      */
     long availableParallelSlotsFor(@Nullable IPatternDetails patternDetails) {
         // 没有配方时不碰时钟：空闲机器每 tick 都会被问到这里，没必要为了一个必然为 0 的答案读世界时间。
-        if (patternDetails == null) {
+        if (patternDetails == null || !canAdmit(patternDetails)) {
             return 0L;
         }
         long estimate = parallelSlots.estimate(patternDetails, host.gameTimeNow(),
@@ -606,7 +616,7 @@ final class BatchLaneRunner {
      */
     int availableParallelSlots() {
         var patternDetails = currentDispatchPattern();
-        if (patternDetails == null) {
+        if (patternDetails == null || !canAdmit(patternDetails)) {
             return 0;
         }
         long estimate = parallelSlots.estimate(patternDetails, host.gameTimeNow(), Integer.MAX_VALUE);
@@ -631,14 +641,13 @@ final class BatchLaneRunner {
     private IPatternDetails currentDispatchPattern() {
         // Only while it is still what the machine works on: once its jobs are done, sizing the next hand-over by
         // a pattern that is no longer queued could only overshoot.
-        if (lastHandedPattern != null
-                && (lightLane.contains(lastHandedPattern) || bulkLane.contains(lastHandedPattern))) {
+        if (lastHandedPattern != null && orderThreads.containsKey(lastHandedPattern)) {
             return lastHandedPattern;
         }
         IPatternDetails best = null;
         long bestCount = 0;
-        for (var lane : lanes) {
-            for (var entry : lane.entries().entrySet()) {
+        for (var thread : orderThreads.values()) {
+            for (var entry : thread.entries().entrySet()) {
                 if (entry.getValue() > bestCount) {
                     bestCount = entry.getValue();
                     best = entry.getKey();

@@ -248,16 +248,17 @@
 | 类 | 干什么 |
 |---|---|
 | `BatchSynthesisEngine` | 一条作业怎么兑现成产物：摊销块与单件慢路径 |
-| `BatchLane` | 一条任务通道：自己的队列、静默窗口、分批分类与批龄上限 |
-| `BatchPatternAnalyser` | 分析新入队样板的线程池（速度卡定尺寸）与失败上报 |
+| `BatchLane` | 一个样板的下单线程：自己的队列、静默窗口、分批分类与批龄上限 |
+| `BatchPatternAnalyser` | 分析新入队样板的线程池（速度卡定尺寸，1 << 卡数，上限 16）与失败上报 |
 | `BatchRecipePool` | 九张盘上的样板汇总成一份对 CPU 可见的池子 |
 | `PatternPlan` / `PatternPlanCache` | 把样板解析成执行计划并缓存 |
 | `CellBuffer` | 机器私有的元件缓冲：材料与产出都从这里中转，不直接进网络 |
+| `CellSlotSettings` / `BatchRequestSource` | 每个元件槽的优先级与请求来源三态筛选（复用 `CpuSelectionMode`） |
 | `SmoothReturnQueue` | 产物摊到若干 tick 交出去，不一次砸进网络 |
 | `ParallelSlotProbe` | "这次交付能装下几份完整配方" |
 | `BatchWorkState` | 对外报告的工作状态（12 档） |
 
-速度卡买的是分析线程数（`1 << 卡数`），不是执行并行度：元件与网络都不是线程安全的，所有实际访问留在服务端 tick 线程。调度层有两条通道：轻载收零散小单、重载收整批交付与攒起来的大单，各自一份静默窗口、分批分类与操作预算——原先只有一份「最后一次到货」的时钟，任何推送都会把整台机器的窗口往回拨，一条流式到货的大订单能把同一台机器上的小订单饿死。窗口口径（整窗、短窗、整窗探针、久停复位）与批龄上限都在 `BatchLane` 里，可以单独检验；`BatchAssemblerBlockEntity` 只负责分流（`routeArrival`）、按通道派预算（`runLanes`）与逐条通道执行（`runLane`）。
+速度卡同时决定两件事：分析线程池大小，以及机器一次能承纳的样板下单线程数（都是 `1 << 卡数`，四张卡 16 条）。元件与网络都不是线程安全的，所有实际访问仍留在服务端 tick 线程，线程数限制的是同时在队列里的样板数，不是并行写元件。调度层按样板拆成独立下单线程：每个样板有自己的 `BatchLane`、自己的静默窗口、分批分类与批龄上限，一条样板的到货只拨回它自己的时钟；新样板在名额满时被拒收（`availableParallelSlotsFor` 也答 0），已在队列里的样板照常收料。窗口口径（整窗、短窗、整窗探针、久停复位）与批龄上限都在 `BatchLane` 里，可以单独检验；`BatchLaneRunner` 负责准入（`canAdmit` / `routeArrival`）、给本轮就绪线程均分操作预算（`runThreads`）与逐条线程执行（`runLane`）。
 
 ### 3.5 编码终端与管理终端
 
@@ -451,7 +452,7 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 
 **协议面，只搬逻辑不搬标识**
 
-- 客户端动作名、`@GuiSync` 的注解值、NBT key 字面量、序列号语义、`api` 包的签名。每台设备自己的键见它的 `saveAdditional` / `writeToNBT`：批处理装配室是 `cell0..8`、`disks`、`upgrades`、`fastBatchMode`、`pendingOutputs`；样板磁盘供应器是 `blockingMode`、`boostEnabled`、`boostLimit`；转存器是 `inv`、`direction`、`mode`、`faceMask`、`patternAccumulator`（老存档只有 `mode` 的 `STORE`/`COPY` 在读取时映射到导入方向的转存/复制）；自装配是 `crafted_contents`。
+- 客户端动作名、`@GuiSync` 的注解值、NBT key 字面量、序列号语义、`api` 包的签名。每台设备自己的键见它的 `saveAdditional` / `writeToNBT`：批处理装配室是 `cell0..8`、`cellPriority0..8`、`cellMode0..8`、`disks`、`upgrades`、`fastBatchMode`、`pendingOutputs`；样板磁盘供应器是 `blockingMode`、`boostEnabled`、`boostLimit`；转存器是 `inv`、`direction`、`mode`、`faceMask`、`patternAccumulator`（老存档只有 `mode` 的 `STORE`/`COPY` 在读取时映射到导入方向的转存/复制）；自装配是 `crafted_contents`。
 
 **线程边界**
 
@@ -460,7 +461,7 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 
 **状态一致性**
 
-- 批处理窗口那一组状态（通道上的 `queue`、`lastArrivalGameTime`、`backlogSinceGameTime`、`lastRunJobs`、`shortRunStreak`，加上方块实体上的 `lastActivityGameTime`、`idleFlushDone`、`returnStalled`、`lastHandedPattern`）默认只在服务端 tick 线程读写。通道那五项现在住在 `BatchLane` 里，由两条通道各持一份；拆解时不要复制成两份，要共用同一个持有者。`fastBatchMode` 不算——它是会存进存档的设置。
+- 批处理窗口那一组状态（下单线程上的 `queue`、`lastArrivalGameTime`、`backlogSinceGameTime`、`lastRunJobs`、`shortRunStreak`，加上方块实体上的 `lastActivityGameTime`、`idleFlushDone`、`returnStalled`、`lastHandedPattern`）默认只在服务端 tick 线程读写。通道那五项住在 `BatchLane` 里，每个样板各持一条下单线程；拆解时不要复制成两份，要共用同一个持有者。`fastBatchMode` 与元件配置（`CellSlotSettings`）不算——它们是会存进存档的设置。
 
 - **供应器的两条自管路径**（智能阻挡、发配倍增）不经过父类 `PatternProviderLogic.pushPattern`：
   - 锁定合成只能靠 `resetCraftingLock()` 补上（父类 `onPushPatternSuccess` 是 private），不要动那行调用；

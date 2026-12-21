@@ -6,7 +6,10 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
+
+import org.jetbrains.annotations.Nullable;
 
 import appeng.client.gui.implementations.UpgradeableScreen;
 import appeng.client.gui.style.Blitter;
@@ -74,6 +77,17 @@ public class BatchAssemblerScreen extends UpgradeableScreen<BatchAssemblerMenu> 
         // ScreenStyle.getWidget），样式里少了 widgets.openPriority 就会在构造期抛 IllegalStateException，
         // 表现为打开 GUI 时客户端直接断连。动这行就同步动 batch_molecular_assembler.json。
         widgets.addOpenPriorityButton();
+    }
+
+    /**
+     * 右键点击存储元件槽打开该槽位的优先级与请求来源配置界面；左键行为保持原样。
+     */
+    @Override
+    protected void slotClicked(@Nullable Slot slot, int slotId, int mouseButton, ClickType type) {
+        if (mouseButton == 1 && type == ClickType.PICKUP && slot != null && getMenu().requestCellConfig(slot)) {
+            return;
+        }
+        super.slotClicked(slot, slotId, mouseButton, type);
     }
 
     @Override

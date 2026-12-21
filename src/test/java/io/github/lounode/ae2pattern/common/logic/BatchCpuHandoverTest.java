@@ -330,22 +330,40 @@ class BatchCpuHandoverTest {
         long acceptedCrafts;
         int acceptCalls;
         boolean accept = true;
+        BatchRequestSource lastSource;
 
         Receiver(IPatternDetails pattern, long capacity) {
             this.provider = mock(ICraftingProvider.class, withSettings().extraInterfaces(BatchPatternReceiver.class));
             this.receiver = (BatchPatternReceiver) provider;
             when(provider.isBusy()).thenReturn(false);
             when(receiver.availableParallelSlotsFor(pattern)).thenReturn(capacity);
-            when(receiver.acceptPatternBatch(eq(pattern), any(), anyLong())).thenAnswer(inv -> {
+            when(receiver.acceptPatternBatch(eq(pattern), any(), anyLong(), any(BatchRequestSource.class)))
+                    .thenAnswer(inv -> {
                 acceptCalls++;
                 if (!accept) {
                     return false;
                 }
                 batches.add(inv.getArgument(1));
                 acceptedCrafts = inv.getArgument(2);
+                lastSource = inv.getArgument(3);
                 return true;
             });
         }
+    }
+
+    /** 验证玩家发起的任务会把来源带到接收方，供元件按来源筛选。 */
+    @Test
+    void playerRequestSourceReachesReceiver() {
+        var pattern = pattern(inputs(single(DIAMOND)), singleOutput(STONE, 1L));
+        var inventory = inventory(DIAMOND, 8);
+        var job = new FakeJob(Map.of(pattern, 8L));
+        job.playerRequest = true;
+        var receiver = new Receiver(pattern, 8);
+
+        var ops = hand(inventory, job, 1, receiver.provider, energy(1_000));
+
+        assertEquals(1, ops);
+        assertEquals(BatchRequestSource.PLAYER, receiver.lastSource);
     }
 
     private static final class FakeJob implements BatchCpuHandover.CpuJobAccess {
@@ -354,9 +372,15 @@ class BatchCpuHandoverTest {
         final Map<AEKeyType, Long> containerStats = new LinkedHashMap<>();
         boolean suspended;
         boolean failWaiting;
+        boolean playerRequest;
 
         FakeJob(Map<IPatternDetails, Long> tasks) {
             this.tasks = new LinkedHashMap<>(tasks);
+        }
+
+        @Override
+        public boolean ae2pattern$isPlayerRequest() {
+            return playerRequest;
         }
 
         @Override

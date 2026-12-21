@@ -7,7 +7,11 @@
 ### 改进
 
 - 改进**批处理装配室的 CPU 送料**：无其它模组接管合成 CPU 时整批交接原料，有接管时自动回退
+- 改进**批处理装配室的配方核对**：支持可替换输入配方，按样板声明与实际配方筛选合法替代品
+- 改进**批处理装配室的加速卡与元件配置**：每条样板独立下单线程并各自计时，线程数随加速卡翻倍至最多 16 条；每个存储元件可单独设置优先级与玩家／自动化请求来源筛选
 
 ### English
 
 - Improved **batch assembler CPU feeding**: batches material hand-over when no mod owns the crafting CPU, falling back automatically otherwise
+- Improved **batch assembler recipe verification**: supports substitutable recipe inputs, filtering valid alternatives against the pattern declaration and actual recipe
+- Improved **batch assembler acceleration cards and cell settings**: each pattern gets its own order thread and timer, with thread count doubling per card up to 16; each storage cell can configure its own priority and player/automation request source filter

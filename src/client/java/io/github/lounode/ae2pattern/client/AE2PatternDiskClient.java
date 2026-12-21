@@ -23,6 +23,7 @@ import io.github.lounode.ae2pattern.client.render.DriveHighlight;
 
 import io.github.lounode.ae2pattern.AE2PatternDisk;
 import io.github.lounode.ae2pattern.client.gui.BatchAssemblerScreen;
+import io.github.lounode.ae2pattern.client.gui.BatchCellConfigScreen;
 import io.github.lounode.ae2pattern.client.gui.CellManagementTermScreen;
 import io.github.lounode.ae2pattern.common.menu.cell.CellManagementTermMenu;
 import io.github.lounode.ae2pattern.client.gui.PatternDiskEncodingTermScreen;
@@ -145,6 +146,20 @@ public class AE2PatternDiskClient {
                 });
         event.register(AEPatternRegistries.MENU_ASSEMBLER.get(), PatternDiskAssemblerScreen::new);
         event.register(AEPatternRegistries.MENU_BATCH_ASSEMBLER.get(), BatchAssemblerScreen::new);
+        event.register(AEPatternRegistries.MENU_BATCH_CELL_CONFIG.get(),
+                new net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<
+                        io.github.lounode.ae2pattern.common.menu.assembler.BatchCellConfigMenu,
+                        BatchCellConfigScreen>() {
+                    @Override
+                    public BatchCellConfigScreen create(
+                            io.github.lounode.ae2pattern.common.menu.assembler.BatchCellConfigMenu menu,
+                            net.minecraft.world.entity.player.Inventory playerInventory,
+                            net.minecraft.network.chat.Component title) {
+                        return new BatchCellConfigScreen(menu, playerInventory, title,
+                                appeng.client.gui.style.StyleManager
+                                        .loadStyleDoc("/screens/ae2_pattern_disk/batch_cell_config.json"));
+                    }
+                });
         registerEncodingTerminalScreen(event);
         registerManagementTerminalScreen(event);
         registerCellManagementTerminalScreen(event);

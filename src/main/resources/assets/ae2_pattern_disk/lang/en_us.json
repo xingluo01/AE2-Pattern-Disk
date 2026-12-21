@@ -88,6 +88,7 @@
   "config.jade.plugin_ae2_pattern_disk.batch_assembler": "Batch Assembler",
   "gui.ae2_pattern_disk.batch_assembler.batch_mode.fast": "Fast: start after 10 idle ticks",
   "gui.ae2_pattern_disk.batch_assembler.batch_mode.standard": "Standard: start after 40 idle ticks",
+  "gui.ae2_pattern_disk.batch_assembler.cell_config": "Storage Cell Settings",
   "gui.ae2_pattern_disk.batch_assembler.buffer": "Buffer",
   "gui.ae2_pattern_disk.batch_assembler.cancel": "Return to Buffer",
   "gui.ae2_pattern_disk.batch_assembler.cancel_desc": "Return the buffered materials to the network",

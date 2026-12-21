@@ -11,12 +11,14 @@ import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import appeng.api.config.CpuSelectionMode;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.blockentity.inventory.AppEngCellInventory;
 import appeng.util.inv.AppEngInternalInventory;
 
 import io.github.lounode.ae2pattern.common.logic.CellBuffer;
+import io.github.lounode.ae2pattern.common.logic.CellSlotSettings;
 import io.github.lounode.ae2pattern.common.logic.SmoothReturnQueue;
 import io.github.lounode.ae2pattern.common.util.DropStacks;
 
@@ -43,7 +45,10 @@ final class BatchPersistence {
     private final AppEngInternalInventory diskInv;
     private final IUpgradeInventory upgrades;
     private final CellBuffer cellBuffer;
+    private final CellSlotSettings cellSettings;
     private final SmoothReturnQueue returns;
+
+    private static final CpuSelectionMode[] SELECTION_MODES = CpuSelectionMode.values();
 
     /**
      * 本机的样板优先级（AE2 供应器界面里那个）。
@@ -57,7 +62,7 @@ final class BatchPersistence {
 
     BatchPersistence(BatchHost host, BatchLaneRunner runner, BatchOutputDelivery delivery,
             AppEngCellInventory cellInv, AppEngInternalInventory diskInv, IUpgradeInventory upgrades,
-            CellBuffer cellBuffer, SmoothReturnQueue returns) {
+            CellBuffer cellBuffer, SmoothReturnQueue returns, CellSlotSettings cellSettings) {
         this.host = host;
         this.runner = runner;
         this.delivery = delivery;
@@ -65,6 +70,7 @@ final class BatchPersistence {
         this.diskInv = diskInv;
         this.upgrades = upgrades;
         this.cellBuffer = cellBuffer;
+        this.cellSettings = cellSettings;
         this.returns = returns;
     }
 
@@ -83,6 +89,8 @@ final class BatchPersistence {
         for (int i = 0; i < BatchAssemblerBlockEntity.CELL_SLOTS; i++) {
             // getStackInSlot persists the cached cell content into the item before saving.
             tag.put("cell" + i, cellInv.getStackInSlot(i).saveOptional(registries));
+            tag.putInt("cellPriority" + i, cellSettings.priority(i));
+            tag.putInt("cellMode" + i, cellSettings.mode(i).ordinal());
         }
         diskInv.writeToNBT(tag, "disks", registries);
         upgrades.writeToNBT(tag, "upgrades", registries);
@@ -96,6 +104,12 @@ final class BatchPersistence {
     void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
         for (int i = 0; i < BatchAssemblerBlockEntity.CELL_SLOTS; i++) {
             cellInv.setItemDirect(i, ItemStack.parseOptional(registries, tag.getCompound("cell" + i)));
+            cellSettings.setPriority(i, tag.getInt("cellPriority" + i));
+            int modeOrdinal = tag.getInt("cellMode" + i);
+            cellSettings.setMode(i,
+                    modeOrdinal >= 0 && modeOrdinal < SELECTION_MODES.length
+                            ? SELECTION_MODES[modeOrdinal]
+                            : CpuSelectionMode.ANY);
         }
         diskInv.readFromNBT(tag, "disks", registries);
         upgrades.readFromNBT(tag, "upgrades", registries);
@@ -171,6 +185,7 @@ final class BatchPersistence {
         for (int i = 0; i < BatchAssemblerBlockEntity.CELL_SLOTS; i++) {
             cellInv.setItemDirect(i, ItemStack.EMPTY);
         }
+        cellSettings.reset();
         diskInv.clear();
         upgrades.clear();
         runner.clearLanes();

@@ -1,5 +1,11 @@
 package io.github.lounode.ae2pattern.common.logic;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+import org.jetbrains.annotations.Nullable;
+
 import net.minecraft.world.item.ItemStack;
 
 import appeng.api.config.Actionable;
@@ -8,6 +14,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.StorageCells;
+import appeng.api.storage.cells.CellState;
 import appeng.api.storage.cells.IBasicCellItem;
 import appeng.api.storage.cells.ISaveProvider;
 import appeng.api.storage.cells.StorageCell;
@@ -49,6 +56,8 @@ public final class CellBuffer {
     private final IActionSource actionSource;
     /** 元件内容变更后要通知的宿主；它换掉的正是类注释里那笔按次全量写回的账。 */
     private final ISaveProvider saveProvider;
+    /** 每个元件槽的优先级与请求来源筛选；由方块实体持有并持久化，缓冲只读取它决定使用顺序。 */
+    private final CellSlotSettings settings;
     private final StorageCell[] cells;
     private boolean dirty = true;
 
@@ -58,10 +67,23 @@ public final class CellBuffer {
      * @param saveProvider 元件内容变更后的保存回调；传 {@code null} 就退回 AE2 的「每次改动都全量写回元件物品」
      */
     public CellBuffer(AppEngCellInventory inventory, IActionSource actionSource, ISaveProvider saveProvider) {
+        this(inventory, actionSource, saveProvider, new CellSlotSettings(inventory.size()));
+    }
+
+    /**
+     * @param settings 每个槽的优先级与请求来源筛选；传 {@code null} 时按全部默认（优先级 0、来源不限）
+     */
+    public CellBuffer(AppEngCellInventory inventory, IActionSource actionSource, ISaveProvider saveProvider,
+            @Nullable CellSlotSettings settings) {
         this.inventory = inventory;
         this.actionSource = actionSource;
         this.saveProvider = saveProvider;
+        this.settings = settings == null ? new CellSlotSettings(inventory.size()) : settings;
         this.cells = new StorageCell[inventory.size()];
+    }
+
+    public CellSlotSettings settings() {
+        return settings;
     }
 
     /**
@@ -73,10 +95,20 @@ public final class CellBuffer {
         dirty = true;
     }
 
-    /** 模拟或真实地塞进所有元件槽，返回被接收的数量。 */
+    /** 模拟或真实地塞进所有可用元件槽，返回被接收的数量。来源未知，不按请求来源筛选。 */
     public long insert(AEKey key, long amount, Actionable mode) {
+        return insert(key, amount, mode, null);
+    }
+
+    /**
+     * 模拟或真实地塞进元件槽，返回被接收的数量。
+     *
+     * <p>只用接收当前 {@code source} 的元件；高优先级先写，优先级相同则空元件先写。{@code source}
+     * 为 {@code null}（来源未知）时不筛选，所有元件按优先级排序后参与。</p>
+     */
+    public long insert(AEKey key, long amount, Actionable mode, @Nullable BatchRequestSource source) {
         long remaining = amount;
-        for (StorageCell cell : resolved()) {
+        for (StorageCell cell : orderedCells(source, true)) {
             if (cell == null || remaining <= 0) {
                 continue;
             }
@@ -85,10 +117,15 @@ public final class CellBuffer {
         return amount - remaining;
     }
 
-    /** 模拟或真实地从所有元件槽取出，返回实际取到的数量。 */
+    /**
+     * 模拟或真实地从所有元件槽取出，返回实际取到的数量。
+     *
+     * <p>抽取不按请求来源筛选：已经收进来的材料是整台机器共享的，不能让某个只收玩家请求的元件里的
+     * 材料在自动化订单运行时取不出来。顺序仍按元件优先级从高到低。</p>
+     */
     public long extract(AEKey key, long amount, Actionable mode) {
         long remaining = amount;
-        for (StorageCell cell : resolved()) {
+        for (StorageCell cell : orderedCells(null, false)) {
             if (cell == null || remaining <= 0) {
                 continue;
             }
@@ -131,6 +168,20 @@ public final class CellBuffer {
     public boolean hasAnyCell() {
         for (StorageCell cell : resolved()) {
             if (cell != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 是否存在接收 {@code source} 的可用元件；来源未知时与 {@link #hasAnyCell()} 等价。 */
+    public boolean hasAnyCell(@Nullable BatchRequestSource source) {
+        if (source == null) {
+            return hasAnyCell();
+        }
+        StorageCell[] snapshot = resolved();
+        for (int i = 0; i < snapshot.length; i++) {
+            if (snapshot[i] != null && settings.accepts(i, source)) {
                 return true;
             }
         }
@@ -193,7 +244,7 @@ public final class CellBuffer {
      */
     public boolean flushTo(Sink sink) {
         boolean any = false;
-        for (StorageCell cell : resolved()) {
+        for (StorageCell cell : orderedCells(null, false)) {
             if (cell == null) {
                 continue;
             }
@@ -224,6 +275,56 @@ public final class CellBuffer {
             rebuild();
         }
         return cells;
+    }
+
+    /**
+     * 按使用顺序返回可用元件：高优先级在前；优先级相同则空元件在前；其余保持槽位顺序。
+     *
+     * @param source         非空时只保留接收该来源的元件
+     * @param preferEmpty    是否把空元件排在非空元件之前（写入时用；抽取时空元件本来就没内容，无需检查）
+     */
+    private List<StorageCell> orderedCells(@Nullable BatchRequestSource source, boolean preferEmpty) {
+        StorageCell[] snapshot = resolved();
+        int[] priorities = new int[snapshot.length];
+        boolean[] empty = new boolean[snapshot.length];
+        boolean[] allowed = new boolean[snapshot.length];
+        for (int i = 0; i < snapshot.length; i++) {
+            priorities[i] = settings.priority(i);
+            allowed[i] = snapshot[i] != null && (source == null || settings.accepts(i, source));
+            empty[i] = preferEmpty && snapshot[i] != null && isEmpty(snapshot[i]);
+        }
+        int[] order = orderedIndices(priorities, empty, allowed, preferEmpty);
+        List<StorageCell> ordered = new ArrayList<>(order.length);
+        for (int index : order) {
+            ordered.add(snapshot[index]);
+        }
+        return ordered;
+    }
+
+    /**
+     * 计算元件槽的使用顺序：高优先级在前；优先级相同则空元件在前；其余保持槽位顺序。
+     * 与元件句柄解耦，便于单独检验排序规则。
+     */
+    static int[] orderedIndices(int[] priorities, boolean[] empty, boolean[] allowed, boolean preferEmpty) {
+        List<Integer> indices = new ArrayList<>(priorities.length);
+        for (int i = 0; i < priorities.length; i++) {
+            if (allowed[i]) {
+                indices.add(i);
+            }
+        }
+        indices.sort(Comparator
+                .comparingInt((Integer index) -> priorities[index]).reversed()
+                .thenComparingInt(index -> preferEmpty && empty[index] ? 0 : 1)
+                .thenComparingInt(index -> index));
+        int[] order = new int[indices.size()];
+        for (int i = 0; i < order.length; i++) {
+            order[i] = indices.get(i);
+        }
+        return order;
+    }
+
+    private static boolean isEmpty(StorageCell cell) {
+        return cell.getStatus() == CellState.EMPTY;
     }
 
     /**

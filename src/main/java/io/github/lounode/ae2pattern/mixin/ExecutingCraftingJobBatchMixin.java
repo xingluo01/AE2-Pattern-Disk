@@ -40,6 +40,14 @@ public abstract class ExecutingCraftingJobBatchMixin implements BatchCpuHandover
     @Final
     private ElapsedTimeTracker timeTracker;
 
+    @Shadow
+    private Integer playerId;
+
+    @Override
+    public boolean ae2pattern$isPlayerRequest() {
+        return playerId != null;
+    }
+
     @Override
     public Map<IPatternDetails, Long> ae2pattern$taskSnapshot() {
         var snapshot = new LinkedHashMap<IPatternDetails, Long>();

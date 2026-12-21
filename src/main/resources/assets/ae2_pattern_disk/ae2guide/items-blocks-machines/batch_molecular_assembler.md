@@ -22,6 +22,8 @@ Nine cell slots run along the bottom of the interface and accept storage cells o
 
 The slots lock while the machine holds buffered jobs. Pressing "Return to Buffer" sends the buffered raw materials back to the ME network; once the machine has been idle for 10 ticks the rest of the cell contents follows automatically. If the network cannot take them the remainder stays in the cell and is reconsidered when the machine next has work. Items put into a cell by hand are returned by the same mechanism.
 
+Right-click a cell slot to configure that cell on its own: its use priority (higher used first, lower deferred, and empty cells before occupied ones when priorities tie), and a three-state request source — player requests only, automation requests only, or both. Materials are written only to cells that accept the current request source; once buffered, extraction is not restricted by source.
+
 The job queue lives in memory only: after loading a save there is no backlog, the materials those jobs brought in are returned by the mechanism above, and the matching crafting CPU jobs need cancelling by hand.
 
 ## Pattern pool
@@ -38,7 +40,7 @@ Products are handed to the ME network in full. When the network is short on spac
 
 The machine batches by quiet time: every arriving material restarts the clock, and once materials actually stop the batch starts and everything buffered runs at once.
 
-Bulk orders and scattered small orders queue separately: small orders share their own queue, which only watches that queue's feed going quiet (all small orders on it share one quiet timer), so an order still being delivered cannot hold them back. An order pushed one craft at a time moves to the bulk queue once it reaches 8 jobs, and an order delivered several crafts at once goes straight to the bulk queue. Either queue starts once its backlog has waited 120 ticks, without waiting for the feed to stop.
+Each pattern gets its own order thread and its own clock: an arrival for one pattern only resets that pattern's quiet window, so a streaming bulk order cannot hold other patterns back. The number of patterns the machine holds at once is set by the acceleration cards (1 / 2 / 4 / 8 / 16); when all threads are taken a new pattern is refused and retried by the CPU next tick, while patterns already queued keep receiving materials. Any thread whose backlog has waited 120 ticks starts without waiting for the feed to stop.
 
 - **Standard**: batches after 40 ticks of quiet.
 - **Fast**: batches after 10 ticks of quiet.
@@ -50,7 +52,7 @@ There is no extra cap on the backlog beyond what the cells hold. When the buffer
 
 ## Acceleration cards
 
-Up to four <ItemLink id="ae2:speed_card" />, each doubling the parallel analysis (2 / 4 / 8 / 16). The total produced follows the ordered amount and the cards never change it.
+Up to four <ItemLink id="ae2:speed_card" />, each doubling the number of pattern order threads the machine can hold (and the parallel analysis threads): 2 / 4 / 8 / 16. The total produced follows the ordered amount and the cards never change it.
 
 ## Pairing with a pattern provider
 

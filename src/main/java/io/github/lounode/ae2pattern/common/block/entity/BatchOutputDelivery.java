@@ -6,6 +6,8 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.jetbrains.annotations.Nullable;
+
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.networking.IGrid;
@@ -13,6 +15,7 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 
+import io.github.lounode.ae2pattern.common.logic.BatchRequestSource;
 import io.github.lounode.ae2pattern.common.logic.CellBuffer;
 import io.github.lounode.ae2pattern.common.logic.SmoothReturnQueue;
 
@@ -72,6 +75,14 @@ final class BatchOutputDelivery {
      * once per slot.</p>
      */
     boolean bufferInputs(KeyCounter[] inputs) {
+        return bufferInputs(inputs, null);
+    }
+
+    /**
+     * 同 {@link #bufferInputs(KeyCounter[])}，但按 {@code source} 筛选接收原料的元件：只写入配置允许
+     * 该来源的元件槽，高优先级、空元件优先。
+     */
+    boolean bufferInputs(KeyCounter[] inputs, @Nullable BatchRequestSource source) {
         var totals = CellBuffer.totalsByKey(inputs);
         var insertedKeys = new ArrayList<AEKey>();
         var insertedAmounts = new ArrayList<Long>();
@@ -83,7 +94,7 @@ final class BatchOutputDelivery {
                 continue;
             }
             var key = entry.getKey();
-            long accepted = cellBuffer.insert(key, amount, Actionable.MODULATE);
+            long accepted = cellBuffer.insert(key, amount, Actionable.MODULATE, source);
             insertedKeys.add(key);
             insertedAmounts.add(accepted);
             if (accepted < amount) {

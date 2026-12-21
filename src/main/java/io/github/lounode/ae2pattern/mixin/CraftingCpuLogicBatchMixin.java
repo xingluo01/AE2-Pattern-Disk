@@ -18,6 +18,7 @@ import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.service.CraftingService;
 
 import io.github.lounode.ae2pattern.common.logic.BatchCpuHandover;
+import io.github.lounode.ae2pattern.common.logic.BatchRequestSource;
 import io.github.lounode.ae2pattern.common.logic.CpuBatchGuards;
 
 /**
@@ -65,9 +66,15 @@ public abstract class CraftingCpuLogicBatchMixin {
 
         int consumed;
         try {
+            // 记下本次派发的来源：整批交接直接把它传给接收方，退回原版逐份推送时 pushPattern 仍能从
+            // 当前线程读到它。派发结束（含提前返回）时由下面的 RETURN 注入清除。
+            BatchCpuHandover.setActiveSource(access.ae2pattern$isPlayerRequest()
+                    ? BatchRequestSource.PLAYER
+                    : BatchRequestSource.AUTOMATION);
             consumed = BatchCpuHandover.tryExecute(self.getInventory(), access, cluster::markDirty,
                     () -> self.setJobSuspended(true), maxPatterns, crafting, energy, level);
         } catch (Throwable broken) {
+            BatchCpuHandover.clearActiveSource();
             // tryExecute 已把单条任务的失败收在内部；走到这里说明是快照等前置步骤就失败了，此时还没有改动，
             // 不取消注入，让原版方法继续。
             LOGGER.error("[AE2-Pattern-Disk] CPU batch dispatch aborted before any hand-over; "
@@ -75,7 +82,14 @@ public abstract class CraftingCpuLogicBatchMixin {
             return;
         }
         if (consumed > 0) {
+            BatchCpuHandover.clearActiveSource();
             callback.setReturnValue(consumed);
         }
+    }
+
+    @Inject(method = "executeCrafting", at = @At("RETURN"), require = 0)
+    private void ae2pattern$clearActiveSource(int maxPatterns, CraftingService crafting, IEnergyService energy,
+            Level level, CallbackInfoReturnable<Integer> callback) {
+        BatchCpuHandover.clearActiveSource();
     }
 }

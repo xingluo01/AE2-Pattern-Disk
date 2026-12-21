@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import org.jetbrains.annotations.Nullable;
 
+import appeng.api.config.CpuSelectionMode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.implementations.blockentities.PatternContainerGroup;
@@ -49,11 +50,14 @@ import io.github.lounode.ae2pattern.common.logic.DiskHostSupport;
 import io.github.lounode.ae2pattern.AEPatternRegistries;
 import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
 import io.github.lounode.ae2pattern.common.logic.BatchLane;
+import io.github.lounode.ae2pattern.common.logic.BatchCpuHandover;
 import io.github.lounode.ae2pattern.common.logic.BatchPatternAnalyser;
 import io.github.lounode.ae2pattern.common.logic.BatchPatternReceiver;
 import io.github.lounode.ae2pattern.common.logic.BatchRecipePool;
+import io.github.lounode.ae2pattern.common.logic.BatchRequestSource;
 import io.github.lounode.ae2pattern.common.logic.BatchWorkState;
 import io.github.lounode.ae2pattern.common.logic.CellBuffer;
+import io.github.lounode.ae2pattern.common.logic.CellSlotSettings;
 import io.github.lounode.ae2pattern.common.logic.ParallelSlotProbe;
 import io.github.lounode.ae2pattern.common.logic.PatternPlanCache;
 import io.github.lounode.ae2pattern.common.logic.SmoothReturnQueue;
@@ -114,8 +118,14 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
             AEPatternRegistries.BLOCK_BATCH_ASSEMBLER.get(), MAX_SPEED_CARDS, this::onUpgradesChanged);
     private final IActionSource actionSource = new MachineSource(this);
 
+    /** 每个存储元件槽的优先级与请求来源筛选；与元件内容一起存档。 */
+    private final CellSlotSettings cellSettings = new CellSlotSettings(CELL_SLOTS);
+
     /** 元件缓冲：解析、读写与「还剩多少」都在 {@link CellBuffer} 里，这里只持有它。 */
-    private final CellBuffer cellBuffer = new CellBuffer(cellInv, actionSource, this::saveChanges);
+    private final CellBuffer cellBuffer = new CellBuffer(cellInv, actionSource, this::saveChanges, cellSettings);
+
+    /** 打开单个元件配置界面前暂存目标槽位；同一服务端线程内立刻被菜单构造器取走。 */
+    private int pendingCellConfigSlot = -1;
 
     private final BatchRecipePool recipePool = new BatchRecipePool();
     private final List<IPatternDetails> exposedPatterns = new ArrayList<>();
@@ -151,7 +161,7 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
 
     /** 存档与掉落。 */
     private final BatchPersistence persistence = new BatchPersistence(host, runner, delivery,
-            cellInv, diskInv, upgrades, cellBuffer, returns);
+            cellInv, diskInv, upgrades, cellBuffer, returns, cellSettings);
 
     public BatchAssemblerBlockEntity(BlockPos pos, BlockState blockState) {
         super(AEPatternRegistries.BE_BATCH_ASSEMBLER.get(), pos, blockState);
@@ -202,6 +212,73 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
         return diskInv;
     }
 
+    public CellSlotSettings getCellSettings() {
+        return cellSettings;
+    }
+
+    public int getCellPriority(int slot) {
+        return cellSettings.priority(slot);
+    }
+
+    public CpuSelectionMode getCellMode(int slot) {
+        return cellSettings.mode(slot);
+    }
+
+    public void setCellPriority(int slot, int priority) {
+        if (slot < 0 || slot >= CELL_SLOTS || cellSettings.priority(slot) == priority) {
+            return;
+        }
+        cellSettings.setPriority(slot, priority);
+        onCellSettingsChanged();
+    }
+
+    public void setCellMode(int slot, CpuSelectionMode mode) {
+        if (slot < 0 || slot >= CELL_SLOTS || cellSettings.mode(slot) == mode) {
+            return;
+        }
+        cellSettings.setMode(slot, mode);
+        onCellSettingsChanged();
+    }
+
+    /** 三态轮换：不限 → 只玩家 → 只自动化 → 不限，与 AE2 合成 CPU 的筛选按钮同顺序。 */
+    public void cycleCellMode(int slot) {
+        setCellMode(slot, CellSlotSettings.nextMode(cellSettings.mode(slot)));
+    }
+
+    private void onCellSettingsChanged() {
+        // 元件使用顺序与接收筛选都变了，并行槽位估算的旧答案不再作数。
+        parallelSlots.invalidate();
+        saveChanges();
+        runner.alertTicker();
+    }
+
+    /**
+     * 打开单个元件槽的配置界面（优先级输入 + 玩家/自动化三态开关），由主界面的元件槽右键触发。
+     *
+     * <p>目标槽位先记在瞬态字段里，紧接着在同一服务端线程构造的子菜单会取走它；菜单类型本身仍按
+     * 方块实体定位，不需要为每个槽位额外注册定位器。</p>
+     */
+    public void openCellConfig(net.minecraft.world.entity.player.Player player, int slot) {
+        if (player == null || slot < 0 || slot >= CELL_SLOTS) {
+            return;
+        }
+        pendingCellConfigSlot = slot;
+        MenuOpener.open(AEPatternRegistries.MENU_BATCH_CELL_CONFIG.get(), player,
+                appeng.menu.locator.MenuLocators.forBlockEntity(this));
+    }
+
+    /** 子菜单构造器取走待配置的槽位；没有待处理请求时返回 0。 */
+    public int consumePendingCellConfigSlot() {
+        int slot = pendingCellConfigSlot;
+        pendingCellConfigSlot = -1;
+        return Math.max(0, Math.min(CELL_SLOTS - 1, slot));
+    }
+
+    /** 当前加速卡允许同时承纳的样板下单线程数（0 张卡 1 条，4 张卡 16 条）。 */
+    public int getMaxOrderThreads() {
+        return runner.maxOrderThreads();
+    }
+
     /** 与供应器同口径：本机也是 {@code PatternContainer}，直接转发 AE2 那个「在样板访问终端中显示」开关。 */
     @Override
     public boolean isVisibleInPatternAccessTerminal() {
@@ -249,7 +326,7 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
     @Override
     public boolean pushPattern(IPatternDetails patternDetails, KeyCounter[] inputs,
             net.minecraft.core.Direction ejectionDirection) {
-        return runner.acceptPush(patternDetails, inputs);
+        return runner.acceptPush(patternDetails, inputs, BatchCpuHandover.activeSource());
     }
 
     @Override
@@ -365,7 +442,7 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
 
     @Override
     public boolean pushPattern(IPatternDetails patternDetails, KeyCounter[] inputHolder) {
-        return runner.acceptPush(patternDetails, inputHolder);
+        return runner.acceptPush(patternDetails, inputHolder, BatchCpuHandover.activeSource());
     }
 
     /** True while the buffer cannot take any more jobs (no usable cell installed). */
@@ -411,7 +488,14 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
     /** @see BatchLaneRunner#acceptPatternBatch(IPatternDetails, KeyCounter[], long) */
     @Override
     public boolean acceptPatternBatch(IPatternDetails patternDetails, KeyCounter[] inputTotal, long craftCount) {
-        return runner.acceptPatternBatch(patternDetails, inputTotal, craftCount);
+        return acceptPatternBatch(patternDetails, inputTotal, craftCount, BatchCpuHandover.activeSource());
+    }
+
+    /** @see BatchLaneRunner#acceptPatternBatch(IPatternDetails, KeyCounter[], long, BatchRequestSource) */
+    @Override
+    public boolean acceptPatternBatch(IPatternDetails patternDetails, KeyCounter[] inputTotal, long craftCount,
+            @Nullable BatchRequestSource source) {
+        return runner.acceptPatternBatch(patternDetails, inputTotal, craftCount, source);
     }
 
     /** True while buffered jobs are waiting to be assembled (drives the slot locks). */

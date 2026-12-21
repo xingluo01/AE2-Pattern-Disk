@@ -50,7 +50,34 @@ public final class BatchCpuHandover {
     private static final Logger LOGGER = LoggerFactory.getLogger("ae2_pattern_disk.cpu_batch");
     private static final double POWER_EPSILON = 0.01;
 
+    /**
+     * 当前正在由 CPU 派发的合成请求来源。整批交接直接读任务记录里的 {@code playerId}；退回原版逐份
+     * {@code pushPattern} 时任务对象不再传给接收方，只能靠服务端线程上的这份上下文把来源带过去。
+     * 来源未知时为 {@code null}，接收方按不筛选处理。
+     */
+    private static final ThreadLocal<BatchRequestSource> ACTIVE_SOURCE = new ThreadLocal<>();
+
     private BatchCpuHandover() {}
+
+    /** 设置当前线程的派发来源；由 CPU 混入在调用原版派发前设置。 */
+    public static void setActiveSource(@Nullable BatchRequestSource source) {
+        if (source == null) {
+            ACTIVE_SOURCE.remove();
+        } else {
+            ACTIVE_SOURCE.set(source);
+        }
+    }
+
+    /** 清除当前线程的派发来源。 */
+    public static void clearActiveSource() {
+        ACTIVE_SOURCE.remove();
+    }
+
+    /** 读取当前线程的派发来源；不在 CPU 派发上下文中时返回 {@code null}。 */
+    @Nullable
+    public static BatchRequestSource activeSource() {
+        return ACTIVE_SOURCE.get();
+    }
 
     /** CPU 任务记录与记账入口；由混入类实现在 {@code ExecutingCraftingJob} 上。 */
     public interface CpuJobAccess {
@@ -65,6 +92,11 @@ public final class BatchCpuHandover {
 
         /** 把容器返还物计入耗时统计（调用方同时会把它计入 {@code waitingFor}）。 */
         void ae2pattern$addContainerItem(long amount, AEKeyType type);
+
+        /** 该任务是否由玩家发起；默认按自动化处理，兼容未实现该查询的旧访问器。 */
+        default boolean ae2pattern$isPlayerRequest() {
+            return false;
+        }
     }
 
     /** 单条任务记录里剩余份数的读写口；由混入类实现在 {@code TaskProgress} 上。 */
@@ -159,10 +191,13 @@ public final class BatchCpuHandover {
             return HandoverTally.NONE;
         }
 
+        BatchRequestSource source = job.ae2pattern$isPlayerRequest()
+                ? BatchRequestSource.PLAYER
+                : BatchRequestSource.AUTOMATION;
         boolean accepted;
         try {
             // 整批契约是全有或全无；返回 false 时机器保证没有改动，可以安全把材料注回 CPU。
-            accepted = receiver.acceptPatternBatch(pattern, extracted.inputTotal(), plan.crafts());
+            accepted = receiver.acceptPatternBatch(pattern, extracted.inputTotal(), plan.crafts(), source);
         } catch (Throwable broken) {
             // 接收方抛异常时无法判断它是否已经收下；既不能注回（可能复制）也不能继续派发，
             // 保持现状并暂停任务，等待人工取消或修复。
