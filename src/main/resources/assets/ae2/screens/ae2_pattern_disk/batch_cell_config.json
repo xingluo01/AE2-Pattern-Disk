@@ -17,7 +17,7 @@
     },
     "priority_insertion_hint": {
       "text": {
-        "translate": "gui.ae2.PriorityInsertionHint"
+        "translate": "gui.ae2_pattern_disk.batch_assembler.cell_config.insert_hint"
       },
       "position": {
         "left": 8,
@@ -26,7 +26,7 @@
     },
     "priority_extraction_hint": {
       "text": {
-        "translate": "gui.ae2.PriorityExtractionHint"
+        "translate": "gui.ae2_pattern_disk.batch_assembler.cell_config.extract_hint"
       },
       "position": {
         "left": 8,

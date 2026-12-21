@@ -26,12 +26,66 @@
       "grid": "HORIZONTAL"
     }
   },
-  "widgets": {
+  "widgets": {
     "openPriority": {
       "left": 152,
       "top": -5,
       "width": 20,
       "height": 20
+    },
+    "cellConfig1": {
+      "left": 8,
+      "top": 79,
+      "width": 16,
+      "height": 16
+    },
+    "cellConfig2": {
+      "left": 26,
+      "top": 79,
+      "width": 16,
+      "height": 16
+    },
+    "cellConfig3": {
+      "left": 44,
+      "top": 79,
+      "width": 16,
+      "height": 16
+    },
+    "cellConfig4": {
+      "left": 62,
+      "top": 79,
+      "width": 16,
+      "height": 16
+    },
+    "cellConfig5": {
+      "left": 80,
+      "top": 79,
+      "width": 16,
+      "height": 16
+    },
+    "cellConfig6": {
+      "left": 98,
+      "top": 79,
+      "width": 16,
+      "height": 16
+    },
+    "cellConfig7": {
+      "left": 116,
+      "top": 79,
+      "width": 16,
+      "height": 16
+    },
+    "cellConfig8": {
+      "left": 134,
+      "top": 79,
+      "width": 16,
+      "height": 16
+    },
+    "cellConfig9": {
+      "left": 152,
+      "top": 79,
+      "width": 16,
+      "height": 16
     }
   },
   "text": {
@@ -59,7 +113,7 @@
       },
       "position": {
         "left": 8,
-        "top": 86
+        "top": 68
       }
     }
   }

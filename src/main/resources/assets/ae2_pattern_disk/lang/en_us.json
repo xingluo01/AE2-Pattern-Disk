@@ -89,6 +89,8 @@
   "gui.ae2_pattern_disk.batch_assembler.batch_mode.fast": "Fast: start after 10 idle ticks",
   "gui.ae2_pattern_disk.batch_assembler.batch_mode.standard": "Standard: start after 40 idle ticks",
   "gui.ae2_pattern_disk.batch_assembler.cell_config": "Storage Cell Settings",
+  "gui.ae2_pattern_disk.batch_assembler.cell_config.insert_hint": "High priority: allocated first",
+  "gui.ae2_pattern_disk.batch_assembler.cell_config.extract_hint": "Low priority: allocated later",
   "gui.ae2_pattern_disk.batch_assembler.buffer": "Buffer",
   "gui.ae2_pattern_disk.batch_assembler.cancel": "Return to Buffer",
   "gui.ae2_pattern_disk.batch_assembler.cancel_desc": "Return the buffered materials to the network",

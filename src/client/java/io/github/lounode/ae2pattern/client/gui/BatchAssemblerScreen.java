@@ -1,8 +1,10 @@
 package io.github.lounode.ae2pattern.client.gui;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
@@ -11,11 +13,14 @@ import net.minecraft.world.inventory.Slot;
 
 import org.jetbrains.annotations.Nullable;
 
+import appeng.client.gui.Icon;
 import appeng.client.gui.implementations.UpgradeableScreen;
 import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.StyleManager;
+import appeng.client.gui.widgets.IconButton;
 import appeng.menu.slot.AppEngSlot;
 
+import io.github.lounode.ae2pattern.AEPatternRegistries;
 import io.github.lounode.ae2pattern.common.block.entity.BatchAssemblerBlockEntity;
 import io.github.lounode.ae2pattern.common.menu.assembler.BatchAssemblerMenu;
 
@@ -45,6 +50,7 @@ public class BatchAssemblerScreen extends UpgradeableScreen<BatchAssemblerMenu> 
     private static final Blitter BG_MODE_HOVER = Blitter.texture(STATES).src(226, 224, 18, 20);
 
     private final StatesToggleButton batchModeButton;
+    private final List<Button> cellConfigButtons = new ArrayList<>();
 
     public BatchAssemblerScreen(BatchAssemblerMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title,
@@ -77,6 +83,22 @@ public class BatchAssemblerScreen extends UpgradeableScreen<BatchAssemblerMenu> 
         // ScreenStyle.getWidget），样式里少了 widgets.openPriority 就会在构造期抛 IllegalStateException，
         // 表现为打开 GUI 时客户端直接断连。动这行就同步动 batch_molecular_assembler.json。
         widgets.addOpenPriorityButton();
+
+        // 每个存储元件槽正上方的齿轮按钮：照 ME 接口的「设置库存量」按钮布局与纹理（Icon.COG），
+        // 点击打开该槽位的优先级与请求来源配置。槽位为空时隐藏，与 ME 接口同款做法。
+        for (int i = 0; i < BatchAssemblerBlockEntity.CELL_SLOTS; i++) {
+            int index = i;
+            var button = new CellConfigButton(b -> {
+                var slots = getMenu().getSlots(AEPatternRegistries.BATCH_CELL);
+                if (index < slots.size()) {
+                    getMenu().requestCellConfig(slots.get(index));
+                }
+            });
+            button.setDisableBackground(true);
+            button.setMessage(Component.translatable("gui.ae2_pattern_disk.batch_assembler.cell_config"));
+            widgets.add("cellConfig" + (i + 1), button);
+            cellConfigButtons.add(button);
+        }
     }
 
     /**
@@ -95,6 +117,12 @@ public class BatchAssemblerScreen extends UpgradeableScreen<BatchAssemblerMenu> 
         super.updateBeforeRender();
         // GuiSync 值回读：点击后服务端切换模式，图标/tooltip 随之刷新（与ME样板转存器同款做法）
         this.batchModeButton.setState(getMenu().isFastBatchMode());
+
+        // 只为装有存储元件的槽位显示齿轮按钮，空槽不显示（照 ME 接口）。
+        var cellSlots = getMenu().getSlots(AEPatternRegistries.BATCH_CELL);
+        for (int i = 0; i < cellConfigButtons.size(); i++) {
+            cellConfigButtons.get(i).visible = i < cellSlots.size() && !cellSlots.get(i).getItem().isEmpty();
+        }
     }
 
     @Override
@@ -110,5 +138,17 @@ public class BatchAssemblerScreen extends UpgradeableScreen<BatchAssemblerMenu> 
             }
         }
         super.renderSlot(guiGraphics, slot);
+    }
+
+    /** 与 ME 接口 {@code SetAmountButton} 同款：悬停高亮齿轮，无按钮背景。 */
+    private static final class CellConfigButton extends IconButton {
+        private CellConfigButton(Button.OnPress onPress) {
+            super(onPress);
+        }
+
+        @Override
+        protected Icon getIcon() {
+            return isHoveredOrFocused() ? Icon.COG : Icon.COG_DISABLED;
+        }
     }
 }

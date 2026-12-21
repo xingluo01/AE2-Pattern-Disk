@@ -450,8 +450,10 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
     public boolean isBusy() {
         // "Busy" makes the crafting CPU stop offering jobs to this provider, so it must only be true when
         // the buffer genuinely cannot take more - otherwise batching could never accumulate. There is no
-        // queue-size limit: the cell buffer's own capacity is the natural bound.
-        return !acceptsPlans();
+        // queue-size limit: the cell buffer's own capacity is the natural bound. Within a CPU dispatch,
+        // also report busy when no installed cell accepts the current request source, so player-only /
+        // machine-only filtering blocks the order instead of letting the CPU retry a rejected push forever.
+        return !cellBuffer.hasAnyCell(BatchCpuHandover.activeSource());
     }
 
     // ---- batch intake (optional integrations) --------------------------------

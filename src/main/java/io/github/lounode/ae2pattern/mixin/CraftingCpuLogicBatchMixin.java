@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import appeng.api.networking.energy.IEnergyService;
@@ -50,12 +51,50 @@ public abstract class CraftingCpuLogicBatchMixin {
     @Final
     private CraftingCPUCluster cluster;
 
+    /**
+     * 把当前任务记录的请求来源写进派发线程上下文。
+     *
+     * <p>来源跟踪独立于整批交接的所有权：即使本注入因为别的模组接管 CPU 而让路，原版/接管方随后调用的
+     * {@code ICraftingProvider.pushPattern} 仍要能读到「玩家下单还是自动化下单」，否则元件槽的
+     * 「只接收玩家 / 只接收自动化」筛选会因为来源为 {@code null} 而被绕过。</p>
+     */
+    private void ae2pattern$trackJobSource() {
+        ExecutingCraftingJob current = this.job;
+        if (current instanceof BatchCpuHandover.CpuJobAccess access) {
+            BatchCpuHandover.setActiveSource(access.ae2pattern$isPlayerRequest()
+                    ? BatchRequestSource.PLAYER
+                    : BatchRequestSource.AUTOMATION);
+        } else {
+            BatchCpuHandover.clearActiveSource();
+        }
+    }
+
+    /**
+     * 在整个 CPU tick 期间保持来源可用：别的模组可能取消或替换 {@code executeCrafting}，此时本混入在
+     * {@code executeCrafting} 的 HEAD 仍可能在更早的取消之后才轮到，或根本轮不到；放在 tick 外层兜底后，
+     * 只要派发发生在该 CPU 的这一 tick 内，{@code pushPattern} / 批量交接都能读到正确来源。
+     */
+    @Inject(method = "tickCraftingLogic", at = @At("HEAD"), require = 0)
+    private void ae2pattern$trackJobSourceOnTick(IEnergyService energy, CraftingService crafting, CallbackInfo ci) {
+        ae2pattern$trackJobSource();
+    }
+
+    @Inject(method = "tickCraftingLogic", at = @At("RETURN"), require = 0)
+    private void ae2pattern$clearJobSourceOnTick(IEnergyService energy, CraftingService crafting, CallbackInfo ci) {
+        BatchCpuHandover.clearActiveSource();
+    }
+
     @Inject(method = "executeCrafting", at = @At("HEAD"), cancellable = true, require = 0)
     private void ae2pattern$batchHandover(int maxPatterns, CraftingService crafting, IEnergyService energy,
             Level level, CallbackInfoReturnable<Integer> callback) {
+        // 先记来源，再做任何提前返回：回退到原版或邻居派发时，这条上下文就是 pushPattern 的筛选依据。
+        ae2pattern$trackJobSource();
         ExecutingCraftingJob current = this.job;
+        if (current == null) {
+            return;
+        }
         // 未知 job 类型不进：只有原版 ExecutingCraftingJob 且混入访问接口已经挂上时才接管。
-        if (current == null || current.getClass() != ExecutingCraftingJob.class
+        if (current.getClass() != ExecutingCraftingJob.class
                 || !(current instanceof BatchCpuHandover.CpuJobAccess access)) {
             return;
         }
@@ -74,9 +113,8 @@ public abstract class CraftingCpuLogicBatchMixin {
             consumed = BatchCpuHandover.tryExecute(self.getInventory(), access, cluster::markDirty,
                     () -> self.setJobSuspended(true), maxPatterns, crafting, energy, level);
         } catch (Throwable broken) {
-            BatchCpuHandover.clearActiveSource();
-            // tryExecute 已把单条任务的失败收在内部；走到这里说明是快照等前置步骤就失败了，此时还没有改动，
-            // 不取消注入，让原版方法继续。
+            // 交接前失败、尚未改动任何东西：不取消注入，让原版方法继续；来源上下文留给原版派发读取，
+            // 这里不能清除，否则回退后的单份推送又会绕过来源筛选。
             LOGGER.error("[AE2-Pattern-Disk] CPU batch dispatch aborted before any hand-over; "
                     + "falling back to vanilla dispatch", broken);
             return;

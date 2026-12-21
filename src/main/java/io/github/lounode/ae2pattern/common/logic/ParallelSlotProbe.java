@@ -3,6 +3,8 @@ package io.github.lounode.ae2pattern.common.logic;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.jetbrains.annotations.Nullable;
+
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
@@ -74,7 +76,7 @@ public final class ParallelSlotProbe {
      * 取决于样板的输入，值相同的两份样板本来就该共用一格。代价是键的契约依赖对方实现——换样板类型时先确认
      * 它仍然稳定。
      */
-    private record CacheKey(long ceiling, IPatternDetails pattern) {
+    private record CacheKey(long ceiling, IPatternDetails pattern, @Nullable BatchRequestSource source) {
     }
 
     /** 一格记忆值：哪个 tick、多少份。tick 对不上就作废。 */
@@ -121,7 +123,7 @@ public final class ParallelSlotProbe {
             return;
         }
         long ceiling = Math.min(maxAdvertisedSlots, Math.max(1L, cap));
-        estimates.put(new CacheKey(ceiling, pattern), new Estimate(now, 0L));
+        estimates.put(new CacheKey(ceiling, pattern, BatchCpuHandover.activeSource()), new Estimate(now, 0L));
     }
 
     /**
@@ -134,13 +136,21 @@ public final class ParallelSlotProbe {
      * @return 可交付的份数；{@code null} 配方或无法估算时返回 0
      */
     public long estimate(IPatternDetails pattern, long now, long cap) {
+        return estimate(pattern, now, cap, null);
+    }
+
+    /**
+     * 同 {@link #estimate(IPatternDetails, long, long)}，但按 {@code source} 只向允许该来源的元件做模拟插入：
+     * 没有任何元件接收该来源时返回 0，避免对外宣称容量后每次交接都被拒收。记忆值也按来源分槽。
+     */
+    public long estimate(IPatternDetails pattern, long now, long cap, @Nullable BatchRequestSource source) {
         if (pattern == null) {
             return 0L;
         }
         // 实际上限 = 配置上限与本次调用能力取小。它同时是探测值的乘数与最终夹子，也是记忆值的分槽键：
         // 同一 tick 里 int 与 long 两条契约问的是两个数，同一条配方各留一格，不能互相顶掉。
         long ceiling = Math.min(maxAdvertisedSlots, Math.max(1L, cap));
-        var slotKey = new CacheKey(ceiling, pattern);
+        var slotKey = new CacheKey(ceiling, pattern, source);
         var cached = estimates.get(slotKey);
         if (cached != null && cached.gameTime() == now) {
             return cached.slots();
@@ -184,7 +194,7 @@ public final class ParallelSlotProbe {
             long probe = perCraft <= CAPACITY_PROBE / ceiling
                     ? perCraft * ceiling
                     : CAPACITY_PROBE;
-            long free = buffer.insert(key, probe, Actionable.SIMULATE);
+            long free = buffer.insert(key, probe, Actionable.SIMULATE, source);
             // The probe already saw the key as it is: for a key that is present it returns its item room, and
             // for a new key the first inserted item already paid the type entry. What the probe cannot know is
             // the other new keys, which is what the reservation above covers.

@@ -20,6 +20,7 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
 
+import io.github.lounode.ae2pattern.common.logic.BatchCpuHandover;
 import io.github.lounode.ae2pattern.common.logic.BatchLane;
 import io.github.lounode.ae2pattern.common.logic.BatchPatternAnalyser;
 import io.github.lounode.ae2pattern.common.logic.BatchRequestSource;
@@ -601,7 +602,7 @@ final class BatchLaneRunner {
             return 0L;
         }
         long estimate = parallelSlots.estimate(patternDetails, host.gameTimeNow(),
-                BatchTuning.MAX_ADVERTISED_PARALLEL_SLOTS);
+                BatchTuning.MAX_ADVERTISED_PARALLEL_SLOTS, BatchCpuHandover.activeSource());
         return Math.max(0L, estimate);
     }
 
@@ -619,7 +620,8 @@ final class BatchLaneRunner {
         if (patternDetails == null || !canAdmit(patternDetails)) {
             return 0;
         }
-        long estimate = parallelSlots.estimate(patternDetails, host.gameTimeNow(), Integer.MAX_VALUE);
+        long estimate = parallelSlots.estimate(patternDetails, host.gameTimeNow(), Integer.MAX_VALUE,
+                BatchCpuHandover.activeSource());
         return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, estimate));
     }
 
