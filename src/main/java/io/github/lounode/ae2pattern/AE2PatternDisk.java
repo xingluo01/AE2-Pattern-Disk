@@ -2,6 +2,7 @@ package io.github.lounode.ae2pattern;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
@@ -11,6 +12,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
 import io.github.lounode.ae2pattern.common.AEPatternDiskCapabilities;
+import io.github.lounode.ae2pattern.common.logic.CpuBatchGuards;
 import io.github.lounode.ae2pattern.integration.insaneae.InsaneAEIntegration;
 import io.github.lounode.ae2pattern.integration.insaneae.InsaneAESoftDep;
 import io.github.lounode.ae2pattern.integration.omnisequence.OmniSequenceIntegration;
@@ -61,6 +63,13 @@ public class AE2PatternDisk {
 
         // Registration entry points
         AEPatternRegistries.register(modBus);
+
+        // ae2lt 的 CraftingCpuLogic 混入会参与原版 CPU 的派发记账，且没有所有权查询口；它在场时本模组
+        // 自己的 CPU 整批注入全局退场，按原版/邻居路径回退。判 ModList 而不是只靠 Thunderbolt 注册口，
+        // 是因为本模组自己的 CPU 混入从第一次 tick 起就会被调用，退场闸要早于服务端 tick 关上。
+        if (ModList.get().isLoaded("ae2lt")) {
+            CpuBatchGuards.disable("ae2lt");
+        }
 
         // 自装配样板磁盘供应器：整套注册以 AE2 Crystal Science 在场为前提，不在场时这台设备在游戏里不存在。
         // 判定放在这里而不是静态字段上，是因为 ModList 要到 mod 构造期才可读。

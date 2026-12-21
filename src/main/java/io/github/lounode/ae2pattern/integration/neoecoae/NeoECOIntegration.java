@@ -3,10 +3,15 @@ package io.github.lounode.ae2pattern.integration.neoecoae;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import appeng.crafting.execution.CraftingCpuLogic;
+
 import cn.dancingsnow.neoecoae.api.integration.Integration;
+import cn.dancingsnow.neoecoae.api.me.ECOExternalCrafting;
 import cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProviders;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.external.ECOExternalCpuJob;
 
 import io.github.lounode.ae2pattern.common.block.entity.BatchAssemblerBlockEntity;
+import io.github.lounode.ae2pattern.common.logic.CpuBatchGuards;
 import io.github.lounode.ae2pattern.common.menu.cell.CellBulkCutoffCompat;
 import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskEncodingTermMenu;
 
@@ -55,6 +60,7 @@ public class NeoECOIntegration {
     public void apply() {
         guarded("the encoding terminal upload", NeoECOIntegration::wireEncodingTerminalUpload);
         guarded("the parallel intake registration", NeoECOIntegration::registerParallelIntake);
+        guarded("the CPU dispatch ownership guard", NeoECOIntegration::registerCpuDispatchGuard);
         guarded("the bulk cell cutoff bridge", NeoECOIntegration::registerBulkCutoff);
         // 存储矩阵的归属问 ECO 自己的 handler 名单（api.storage.ECOStorageCells），不靠接口名猜；
         // 缺 ECO 时这段不执行，扫描器留在按接口名的兜底上。
@@ -101,6 +107,21 @@ public class NeoECOIntegration {
         ECOParallelCraftingProviders.register(BatchAssemblerBlockEntity.class,
                 provider -> new BatchAssemblerParallelIntake((BatchAssemblerBlockEntity) provider));
         LOGGER.info("[AE2-Pattern-Disk] Batch assembler registered for NEO ECO parallel intake");
+    }
+
+    /**
+     * NEO ECO 自己会注入原版 {@code CraftingCpuLogic.executeCrafting} 做 FastPath 派发，并且通过
+     * {@code ECOExternalCrafting} 允许外部适配器接管；两种情况都算「这次 CPU 派发已归它」，
+     * 本模组的整批注入必须让路，回退到 ECO 的路径（本机器已登记 {@code ECOParallelCraftingProviders}）。
+     */
+    private static void registerCpuDispatchGuard() {
+        CpuBatchGuards.registerProbe("neoecoae", (cpuLogic, job) -> {
+            if (cpuLogic instanceof CraftingCpuLogic logic && ECOExternalCrafting.ownsDispatch(logic)) {
+                return true;
+            }
+            return job instanceof ECOExternalCpuJob;
+        });
+        LOGGER.info("[AE2-Pattern-Disk] CPU dispatch ownership guard registered for NEO ECO");
     }
 
     private static void wireEncodingTerminalUpload() {

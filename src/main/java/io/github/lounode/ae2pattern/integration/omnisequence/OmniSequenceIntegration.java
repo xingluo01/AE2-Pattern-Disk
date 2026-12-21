@@ -5,10 +5,12 @@ import org.slf4j.LoggerFactory;
 
 import appeng.api.networking.crafting.ICraftingProvider;
 
+import com.atir.molecularmanipulator.api.crafting.IOmniCraftingCpu;
 import com.atir.molecularmanipulator.api.crafting.OmniBatchProviderAdapterRegistry;
 import com.atir.molecularmanipulator.api.crafting.OmniPostAccountingOutputAdapterRegistry;
 
 import io.github.lounode.ae2pattern.common.block.entity.BatchAssemblerBlockEntity;
+import io.github.lounode.ae2pattern.common.logic.CpuBatchGuards;
 
 /**
  * 万象构序集成的落地点：把批处理装配室登记进它的两个适配器注册表。
@@ -60,6 +62,7 @@ public final class OmniSequenceIntegration {
      * {@code NoClassDefFoundError}——那是 {@link Throwable} 而不仅是 {@code Exception}。</p>
      */
     public static void register() {
+        registerCpuDispatchGuard();
         try {
             OmniBatchProviderAdapterRegistry.register(
                     BATCH_ID,
@@ -76,6 +79,26 @@ public final class OmniSequenceIntegration {
             // 老版本万象构序（2.0.7 之前）没有批量契约的注册表；本机退回 AE2 原来的单份派发，其余功能不受影响。
             LOGGER.warn("[AE2-Pattern-Disk] OmniSequence batch delivery could not be registered; the batch "
                     + "assembler keeps AE2's one-craft dispatch (needs OmniSequence 2.0.7 or newer)", absent);
+        }
+    }
+
+    /**
+     * 万象构序只在它自己占有的 CPU 上接管派发（材料分配器 / 精确存储订单）。这类 CPU 用它的查询口
+     * 精确让路；普通原版 CPU 不归它时本模组的整批交接照常工作。旧版本若缺查询接口，就保守全局退场，
+     * 回退到原版单份派发。
+     */
+    private static void registerCpuDispatchGuard() {
+        try {
+            CpuBatchGuards.registerProbe("omnisequence", (cpuLogic, job) -> {
+                if (cpuLogic instanceof IOmniCraftingCpu omni) {
+                    return omni.isOmniMaterialAllocator() || omni.hasExactStoredItems();
+                }
+                return false;
+            });
+        } catch (Throwable unsupported) {
+            CpuBatchGuards.disable("omnisequence");
+            LOGGER.warn("[AE2-Pattern-Disk] OmniSequence CPU ownership query is unavailable; "
+                    + "CPU batch injection yields to OmniSequence", unsupported);
         }
     }
 

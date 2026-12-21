@@ -1,14 +1,14 @@
 [versions]
 minecraft = "1.21.1"
-neoForge = "21.1.241"
+neoForge = "21.1.268"
 parchment = "2024.11.17"
 modDevGradle = "2.0.144"
 mixin = "0.8.7"
 jetbrains-annotations = "26.1.0"
 
 ae2 = "19.2.20"
-guideme = "21.1.15"
-jei = "19.56.0.438"
+guideme = "21.1.22"
+jei = "19.76.1.484"
 
 [libraries]
 minecraft = { module = "com.mojang:minecraft", version.ref = "minecraft" }

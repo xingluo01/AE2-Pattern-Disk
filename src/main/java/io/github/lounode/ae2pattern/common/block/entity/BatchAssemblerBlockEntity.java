@@ -50,6 +50,7 @@ import io.github.lounode.ae2pattern.AEPatternRegistries;
 import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
 import io.github.lounode.ae2pattern.common.logic.BatchLane;
 import io.github.lounode.ae2pattern.common.logic.BatchPatternAnalyser;
+import io.github.lounode.ae2pattern.common.logic.BatchPatternReceiver;
 import io.github.lounode.ae2pattern.common.logic.BatchRecipePool;
 import io.github.lounode.ae2pattern.common.logic.BatchWorkState;
 import io.github.lounode.ae2pattern.common.logic.CellBuffer;
@@ -93,7 +94,7 @@ import io.github.lounode.ae2pattern.common.logic.SmoothReturnQueue;
  */
 public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
         implements InternalInventoryHost, IUpgradeableObject, IGridTickable, ICraftingMachine, ICraftingProvider,
-        IPatternDiskHost, PatternContainer, IPriorityHost {
+        IPatternDiskHost, PatternContainer, IPriorityHost, BatchPatternReceiver {
 
     public static final int CELL_SLOTS = 9;
     public static final int DISK_SLOTS = 9;
@@ -392,6 +393,7 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
     }
 
     /** @see BatchLaneRunner#availableParallelSlotsFor(IPatternDetails) */
+    @Override
     public long availableParallelSlotsFor(@Nullable IPatternDetails patternDetails) {
         return runner.availableParallelSlotsFor(patternDetails);
     }
@@ -407,6 +409,7 @@ public class BatchAssemblerBlockEntity extends AENetworkedBlockEntity
     }
 
     /** @see BatchLaneRunner#acceptPatternBatch(IPatternDetails, KeyCounter[], long) */
+    @Override
     public boolean acceptPatternBatch(IPatternDetails patternDetails, KeyCounter[] inputTotal, long craftCount) {
         return runner.acceptPatternBatch(patternDetails, inputTotal, craftCount);
     }

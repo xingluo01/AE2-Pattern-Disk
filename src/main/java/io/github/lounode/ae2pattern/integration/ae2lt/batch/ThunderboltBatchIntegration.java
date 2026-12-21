@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import com.moakiee.thunderbolt.api.crafting.batch.BatchProviderAdapters;
 
 import io.github.lounode.ae2pattern.AE2PatternDisk;
+import io.github.lounode.ae2pattern.common.logic.CpuBatchGuards;
 
 /**
  * 把批处理装配室登记进 Thunderbolt 的全局批量 provider 适配器表。
@@ -49,6 +50,10 @@ public final class ThunderboltBatchIntegration {
      * 被重复登记时上游抛的 {@code IllegalArgumentException}。</p>
      */
     public static void register() {
+        // Thunderbolt 的 CraftingCpuLogic 混入无条件包住 tickCraftingLogic 里的 executeCrafting 调用，
+        // 没有查询「这次派发是否归它」的公开口：本模组自己的 CPU 注入全局退场，由它的批量派发
+        // （已通过 adapter 接手本机器）或原版单份路径接管。
+        CpuBatchGuards.disable("thunderbolt");
         try {
             BatchProviderAdapters.register(ADAPTER_ID, PRIORITY, new ThunderboltBatchAdapter());
             LOGGER.info("[AE2-Pattern-Disk] Batch assembler registered for Thunderbolt batch dispatch "

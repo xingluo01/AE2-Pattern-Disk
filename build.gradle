@@ -237,8 +237,10 @@ dependencies {
     // NoSuchMethodError。地板随之从 [21.2.12,) 抬到 **[21.3.0,)**（见 mods.toml 那段），旧 ECO 上整包停在预加载。
     // 联动地板变化：ae2lt [1.1.3,)→[2.1.4-beta3,)、molecularmanipulator [2.0.5,),[2.0.5-fix]→[21.3.0.3,)，
     // 因此下方 ae2lt 与 OmniSequence 两条坐标同批升；useless_mod 的声明被上游删掉，本仓那条 localRuntime 保留无害。
-    compileOnly 'curse.maven:neo-eco-ae-extension-1460639:9813970'
-    clientCompileOnly 'curse.maven:neo-eco-ae-extension-1460639:9813970'
+    // 2026-12-21 升到 21.3.2（构件 10484920，2026-12-20）：它把 ae2lt 的可选地板抬到 [2.1.5,)，所以
+    // ae2lt 同批升 2.1.5（thunderbolt 2.0.4、ae2ltpp 1.2.4），Neo ECO Prototype 升 1.5.8（要求 neoecoae [21.3.1,)）。
+    compileOnly 'curse.maven:neo-eco-ae-extension-1460639:10484920'
+    clientCompileOnly 'curse.maven:neo-eco-ae-extension-1460639:10484920'
 
     // Client source set: explicit client-side API access.
     clientCompileOnly(libs.ae2)
@@ -265,7 +267,8 @@ dependencies {
     // （见 `PatternDiskProviderLogic`），真要补货也写不进去——实机确认一次即可。
     // 复核三渠道一致：CF 9676922 与 maven 件 sha1 同为 `6ea9ea3e…`（2026-11-28）。
     localRuntime 'curse.maven:applied-energistics-2-223794:9676922'
-    localRuntime 'maven.modrinth:guideme:21.1.15'
+    // 2026-12-21 升到 21.1.22：AE2LT 2.1.5 把 guideme 的选项地板抬到 [21.1.22,)，libs.versions.toml 同批同步。
+    localRuntime 'maven.modrinth:guideme:21.1.22'
 
     // AECS development integration: the jar sits in libs/, so the dev runtime - and the
     // dev client built from it - loads it the same way. Drop a fresh build of that mod's jar in as
@@ -287,22 +290,24 @@ dependencies {
     // AE2WTLib: the two wireless terminals this mod adds build on it (item base, host, screens, terminal
     // registration), so the dev runtime needs both the mod and its api.
     // 19.5.1（而不是 19.5.0）：Applied Enhancements 只支持 ae2wtlib 19.5.1 及以上，低于它就拒绝加载。
-    localRuntime 'de.mari_023:ae2wtlib:19.5.1'
-    localRuntime 'de.mari_023:ae2wtlib_api:19.5.1'
+    // 2026-12-21 升到 19.6.1（maven 最新 release）；19.6.1 要求 ae2wtlib_api 精确同版，两个坐标一起动。
+    localRuntime 'de.mari_023:ae2wtlib:19.6.1'
+    localRuntime 'de.mari_023:ae2wtlib_api:19.6.1'
 
     // 无线终端（本模组两个终端的无线版）编译期靠 ae2wtlib_api：
     // 物品继承 ItemWT、宿主继承 WTMenuHost、屏幕实现 IUniversalTerminalCapable、登记走 AddTerminalEvent，
     // 全在这份 api 里。main 与 client 两个源集都要看得到。
-    compileOnly 'de.mari_023:ae2wtlib_api:19.5.1'
-    clientCompileOnly 'de.mari_023:ae2wtlib_api:19.5.1'
+    compileOnly 'de.mari_023:ae2wtlib_api:19.6.1'
+    clientCompileOnly 'de.mari_023:ae2wtlib_api:19.6.1'
     // Polymorph（多态合成）：客户端要继承它的 widget API（PlayerRecipesWidget），
     // 所以必须进 client 源集的编译类路径——项目是双源集，main 侧的 compileOnly 看不到这里。
     clientCompileOnly 'maven.modrinth:polymorph:9yWvrF5o'
 
     // EAE (ExtendedAE) + AAE (AdvancedAE) dev environment: reference mods for GUI/feature parity work.
-    // 1.21.1/NeoForge/AE2 19.2.x compatible (EAE 1.21-2.2.35, AAE 1.6.11-1.21.1).
-    localRuntime 'curse.maven:ex-pattern-provider-892005:8511901'
-    localRuntime 'curse.maven:advancedae-1084104:7849217'
+    // 2026-12-21 升到 ExtendedAE 1.21-2.2.44-neoforge / AdvancedAE 1.6.12-1.21.1（1.21.1 NeoForge 最新 release）；
+    // ExtendedAE 2.2.44 需 NeoForge 21.1.243+，开发基线同步升到 21.1.268。
+    localRuntime 'curse.maven:ex-pattern-provider-892005:9884657'
+    localRuntime 'curse.maven:advancedae-1084104:8564177'
 
     // Applied Flux (AppFlux) dev reference: it registers a extra upgrade slot on AE2's own pattern
     // providers and interfaces, and that slot is what both of this mod's provider forms have to show and
@@ -316,14 +321,20 @@ dependencies {
     // 1.21-2.1.5-neoforge"）。2.1.7 落在区间内；本仓的 AppFlux 集成走反射、不绑它的类型，换件不用改代码。
     // 它自己的必需地板（neoforge [21.1.113,) / ae2 [19.2.2-beta,) / glodium [1.21-2.0-neoforge,) /
     // guideme）本环境都满足，可选件里已装的 mekanism [10.6.6,) 也满足。
-    localRuntime 'curse.maven:applied-flux-965012:9288549'
+    // 2026-12-21 升到 2.2.1（构件 10326147，2026-12-15）；集成走反射，无需改代码。
+    localRuntime 'curse.maven:applied-flux-965012:10326147'
 
     // 雕凿编码面板要在编译期读 Rechiseled 的配方表（ChiselingRecipeManager），所以这里要 compileOnly；
     // 运行期在不在场由 mod 壳自己决定。Rechiseled 是软依赖：它缺席时那个面板不注册，终端行为与从前一样
     // （见 integration/rechiseledae 下的探针）。照本仓习惯，集成的类要隔开隔离，免得缺席时 NoClassDefFoundError
-    // （同 AppFlux / NEO ECO 的做法）。取 CurseForge 的 file 8875899 而不是 Modrinth 的 1.2.5，原因见下方那段。
-    compileOnly 'curse.maven:rechiseled-558998:8875899'
-    clientCompileOnly 'curse.maven:rechiseled-558998:8875899'
+    // （同 AppFlux / NEO ECO 的做法）。取 CurseForge 的 1.3.0（构件 10295998，2026-12-14），不再用旧件 8875899。
+    // 2026-12-21 升到 1.3.0：它要求 supermartijn642corelib [1.1.20,1.2.0) 与 fusion [1.2.12,)，Core Lib 与 Fusion 已同批升。
+    compileOnly 'curse.maven:rechiseled-558998:10295998'
+    clientCompileOnly 'curse.maven:rechiseled-558998:10295998'
+    // Rechiseled 1.3.0 的公开类型带 SuperMartijn642 Core Lib 的注解枚举；javac 读它的类文件时需要这份类型，
+    // 否则编译期会报「找不到 RegistryEntryAcceptor$Registry」的未知枚举常量警告（不进产物）。
+    compileOnly 'curse.maven:supermartijn642s-core-lib-454372:10459774'
+    clientCompileOnly 'curse.maven:supermartijn642s-core-lib-454372:10459774'
     // 雕凿样板要用 RechiseledAE2 自己的物品与数据组件（EncodedChiselingPattern），所以它也进编译面。
     compileOnly 'maven.modrinth:rechiseled-applied-energistics-2:1.0.1-neoforge-mc1.21.1'
 
@@ -341,11 +352,11 @@ dependencies {
     // in-game verification of the chiseling type: you cannot open JEI at all. Dropping JEI back to ~19.27
     // collides with the EAE+ requirement documented further down, so it is not a free switch; hence the
     // CurseForge file above, which is a newer build than Modrinth's 1.2.5 and may or may not carry the fix.
-    localRuntime 'curse.maven:rechiseled-558998:8875899'
+    localRuntime 'curse.maven:rechiseled-558998:10295998'
     localRuntime 'maven.modrinth:rechiseled-applied-energistics-2:1.0.1-neoforge-mc1.21.1'
-    localRuntime 'curse.maven:supermartijn642s-core-lib-454372:7521894'
+    localRuntime 'curse.maven:supermartijn642s-core-lib-454372:10459774'
     localRuntime 'curse.maven:supermartijn642s-config-lib-438332:5546996'
-    clientLocalRuntime 'maven.modrinth:fusion-connected-textures:1.3.2b-neoforge-mc1.21.1'
+    clientLocalRuntime 'maven.modrinth:fusion-connected-textures:1.3.18-neoforge-mc1.21.1'
 
     // ExtendedAE Plus (EAE+) dev reference. Its "upload pattern to a provider" button is the feature the
     // pattern disk provider has to serve, so it belongs in the dev runtime to exercise that path.
@@ -361,6 +372,7 @@ dependencies {
     //    客户端进世界即崩。1.6.3 的同一个类现在引用的是新包路径，与本地 dev 构建一致。
     //
     // 所以 libs/ 那份 dev 构建不再需要，改走 CurseForge 发布坐标。
+    // 2026-12-21 升到 1.6.4.2（构件 9677920，2026-11-18）：它把 JEI 可选地板抬到 [19.64.0.455,)，所以 libs.versions.toml 的 JEI 同批升 19.76.1.484。
     // 仍保留 -PeaePlusJar=<jar 路径> 作为应急覆盖：上游再出兼容问题时可换构建，不必等发版。
     def eaePlusJar = providers.gradleProperty('eaePlusJar').map { file(it) }.getOrNull()
     if (eaePlusJar != null) {
@@ -368,27 +380,28 @@ dependencies {
         compileOnly files(eaePlusJar)
         clientCompileOnly files(eaePlusJar)
     } else {
-        localRuntime 'curse.maven:extendedae-plus-1337639:8998231'
-        compileOnly 'curse.maven:extendedae-plus-1337639:8998231'
-        clientCompileOnly 'curse.maven:extendedae-plus-1337639:8998231'
+        localRuntime 'curse.maven:extendedae-plus-1337639:9677920'
+        compileOnly 'curse.maven:extendedae-plus-1337639:9677920'
+        clientCompileOnly 'curse.maven:extendedae-plus-1337639:9677920'
     }
 
     // Curios and Kotlin for Forge are runtime references of EAE+'s own integrations.
-    localRuntime 'curse.maven:curios-309927:6529130'
-    localRuntime 'curse.maven:kotlin-for-forge-351264:7471280'
+    localRuntime 'curse.maven:curios-309927:9806453'
+    localRuntime 'curse.maven:kotlin-for-forge-351264:9641139'
 
     // Glodium: shared AE2-ecosystem UI library required at runtime by both EAE and AAE.
     localRuntime 'io.github.glodblock:Glodium:1.21-2.2-neoforge'
     // GeckoLib: mandatory runtime dependency of AdvancedAE (requires >= 4.8.2 for 1.21.1).
     // Use the modrinth version id (not the bare version number, which collides across loaders
     // and resolves to the Fabric jar).
-    localRuntime 'maven.modrinth:geckolib:gFmrC8Ru'
+    localRuntime 'maven.modrinth:geckolib:k7D9pAsm'
 
     // JECH (JustEnoughCharacters): 拼音搜索。磁盘列表与标记搜索都按类名反射调它的
     // me.towdium.jecharacters.utils.Match#contains（见 JechPinyin），没装时自动退成小写子串匹配，
-    // 所以它是纯运行期件、不进 compileOnly。用 modrinth 的 version id：4.5.30 这个号同时有
-    // neoforge 与 fabric 两个构件，裸版本号会解析到 fabric 那份（与上面 geckolib 同一个坑）。
-    localRuntime 'maven.modrinth:justenoughcharacters:iNnJuUnx'
+    // 所以它是纯运行期件、不进 compileOnly。用 modrinth 的 version id：5.1.0 用 X8F8dTjh（2026-12-19）；
+    // 旧的 4.5.30 同时有 neoforge 与 fabric 两个构件，裸版本号会解析到 fabric 那份（与上面 geckolib 同一个坑）。
+    // 2026-12-21 升到 5.1.0，已用 javap 确认 Match#contains(CharSequence,CharSequence) 仍是 public static。
+    localRuntime 'maven.modrinth:justenoughcharacters:X8F8dTjh'
 
     // Runtime environment mods used for integration testing.
     localRuntime 'maven.modrinth:modern-ui:3.13.0.1'
@@ -400,9 +413,9 @@ dependencies {
     // Polymorph（多态合成）：可选前置。只借它的公开 API，不捆绑任何代码/资源。
     // 未装时本模组必须完全不受影响，所以引用它的类都要先过加载守卫。
     compileOnly 'maven.modrinth:polymorph:9yWvrF5o'
-    localRuntime 'maven.modrinth:mekanism:10.7.19.85'
-    localRuntime 'maven.modrinth:mekanism-generators:10.7.19.85'
-    localRuntime 'maven.modrinth:mekanism-tools:10.7.19.85'
+    localRuntime 'maven.modrinth:mekanism:10.7.20.86'
+    localRuntime 'maven.modrinth:mekanism-generators:10.7.20.86'
+    localRuntime 'maven.modrinth:mekanism-tools:10.7.20.86'
     localRuntime 'maven.modrinth:embeddium:1.0.15+mc1.21.1'
     // AE2 Omni Cells: mixed-type storage cells (items+fluids in one cell, up to 256m tiers) used to
     // build storage test setups the vanilla cell tiers cannot cover. Dev-only (localRuntime).
@@ -429,21 +442,23 @@ dependencies {
     // 旧的 2.1.2 会在预加载被 FML 拦下，必须与 ECO 同批升。它自己的地板 thunderbolt [2.0.3,3.0.0) 与 ae2wtlib_api
     // 两条，本环境（thunderbolt-core 2.0.3，坐标未动）都满足。本仓从它绑定的只有 ae2lt 自己的三个方块与
     // api 面，编译已随本次整包通过；thunderbolt 的五个 api 类型属于另一个模组，本次没换件。
-    compileOnly 'maven.modrinth:ae2-lightning-tech:2.1.4-beta3'
-    clientCompileOnly 'maven.modrinth:ae2-lightning-tech:2.1.4-beta3'
-    localRuntime 'maven.modrinth:ae2-lightning-tech:2.1.4-beta3'
-    compileOnly 'maven.modrinth:thunderbolt-core:2.0.3'
-    clientCompileOnly 'maven.modrinth:thunderbolt-core:2.0.3'
-    localRuntime 'maven.modrinth:thunderbolt-core:2.0.3'
-    compileOnly 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.2'
-    clientCompileOnly 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.2'
-    localRuntime 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.2'
+    // 2026-12-21 升到 ae2lt 2.1.5 / Thunderbolt Core 2.0.4 / AE2LT Packaged Pattern Provider 1.2.4：
+    // ECO 21.3.2 要求 ae2lt [2.1.5,)；2.2.0-alpha / 2.1.0-alpha 属于预览线，本次采用最新正式版。
+    compileOnly 'maven.modrinth:ae2-lightning-tech:2.1.5'
+    clientCompileOnly 'maven.modrinth:ae2-lightning-tech:2.1.5'
+    localRuntime 'maven.modrinth:ae2-lightning-tech:2.1.5'
+    compileOnly 'maven.modrinth:thunderbolt-core:2.0.4'
+    clientCompileOnly 'maven.modrinth:thunderbolt-core:2.0.4'
+    localRuntime 'maven.modrinth:thunderbolt-core:2.0.4'
+    compileOnly 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.4'
+    clientCompileOnly 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.4'
+    localRuntime 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.4'
 
     // 神秘农业（Mystical Agriculture）+ Cucumber：开发期用来验证封包供应器的 ma 适配（灌注祭坛 /
     // 觉醒祭坛）。只进 localRuntime，不进编译类路径，也不进产物。
-    // Modrinth version id: 4Wc9oVPI = MysticalAgriculture 8.0.29 for 1.21.1 neoforge;
+    // Modrinth version id: 5ujEK1jL = MysticalAgriculture 8.0.30 for 1.21.1 neoforge（2026-12-21 由 8.0.29 升）;
     // 8421rqFF = Cucumber 8.0.16（神秘农业的必需前置）。
-    localRuntime 'maven.modrinth:mystical-agriculture:4Wc9oVPI'
+    localRuntime 'maven.modrinth:mystical-agriculture:5ujEK1jL'
     localRuntime 'maven.modrinth:cucumber:8421rqFF'
 
     // Polymorph（多态合成）：开发环境装上用于集成测试，不进发布依赖——
@@ -483,8 +498,8 @@ dependencies {
     //     OmniBatchAdmission / OmniBatchProbe / OmniPostAccountingOutputAdapterRegistry）签名也一致
     //     （javap 对比 9043224 与 9107363）。这一条很重要：`mods.toml` 里我们不设版本地板，靠的就是
     //     「旧版本上调不通就退场」——注册期有 catch 兜，回调期（maxCrafts/commit）则只能靠签名不变。
-    //   data-energistics 3.3.5 需 ae2 [19.2.18,) / configuration [3.1.1,4)（jar 内标 embedded，本环境另有显式坐标）
-    //     / ldlib2 [2.2.40,)（与 ECO 21.2.1 同一条地板；3.2.2 时是 2.2.38.a）；
+    //   data-energistics 3.4.0 需 ae2 [19.2.18,) / configuration [3.1.1,4)（jar 内标 embedded，本环境另有显式坐标）
+    //     / ldlib2 [2.2.44,)（2026-12-21 随 LDlib 2.2.52 满足）；
     //   ae2utility 需 JEI（已在环境里）。
     // 未恢复的是「闪电科技重生」那一支（AE2 Lightning Tech Reborn 等）：它与上方已装的「闪电科技」
     // **同为 modId ae2lt / thunderbolt**，只能整线择一，不能并存。
@@ -496,14 +511,17 @@ dependencies {
     // 版本号体系同时从 2.0.x 跳到 21.3.x，2.0.8 会在预加载被拦下。升级前做了同一套核对：本仓绑定的 7 个
     // api.crafting 类型（含 OmniBatchDelivery 的五个内部枚举/记录）javap -public 在 2.0.8 与 21.3.0.5 之间逐字相同，
     // 所以 mods.toml 里那条 versionRange="*" 的「旧版退场」约定继续成立。
-    compileOnly 'curse.maven:omnisequence-transfinite-1624558:9844846'
-    localRuntime 'curse.maven:omnisequence-transfinite-1624558:9844846'    // 21.3.0.5（构件 9844846；原 2.0.8 = 9107363）
+    // 2026-12-21 升到 21.3.1.3（构件 10437731，2026-12-19）：它把 appliedenhancements 抬到 required [1.2.0,)，
+    // 并把 neoecoae 可选地板写成 [21.3.1,)；两者分别由 Applied Enhancements 1.2.4 与 ECO 21.3.2 满足。
+    compileOnly 'curse.maven:omnisequence-transfinite-1624558:10437731'
+    localRuntime 'curse.maven:omnisequence-transfinite-1624558:10437731'    // 21.3.1.3（构件 10437731；原 21.3.0.5 = 9844846）
     // 2026-11-28 升到 1.1.7（构件 9732878，2026-11-21；原 1.1.0 = 9043227）：OmniSequence 21.3.0.5 把它写成
     // **required [1.1.2,)**（1.1.0 时这条地板还是 [1.1.0,)），不跟着升会在预加载被 FML 拦下。
-    localRuntime 'curse.maven:applied-enhancements-1665696:9732878'
+    // 2026-12-21 升到 1.2.4（构件 10441491，2026-12-19）：OmniSequence 21.3.1.3 的地板进一步抬到 [1.2.0,)。
+    localRuntime 'curse.maven:applied-enhancements-1665696:10441491'
 
-    // InsaneAE 1.1.3（CF 构件 9474044，2026-11-06；GitHub Release 同源）：本模组提的 issue #19 在这一版
-    // 落地——BulkCraftingProviderAdapters.register(Class<T>, Function<... -> BulkCraftingHandler>) 让不能
+    // InsaneAE 1.1.5（CF 构件 10408021，2026-12-18；2026-12-21 由 1.1.3 升）：本模组提的 issue #19 在 1.1.3 落地
+    // （旧件 9474044，2026-11-06；GitHub Release 同源）——BulkCraftingProviderAdapters.register(Class<T>, Function<... -> BulkCraftingHandler>) 让不能
     // implements IBulkCraftingProvider 的第三方机器也能接上 Quantum CPU 的整批派发。编译面只用到 quantum
     // 包这两个类型，引用全部收在 integration/insaneae，且由 mod id 门禁后才加载（见 InsaneAESoftDep）。
     //
@@ -512,9 +530,10 @@ dependencies {
     // 共存若有冲突用 -PnoInsaneae 临时摘掉做对照（照 -Pemi 的口径）。两条必需前置
     // ae2 [19.2.15,20) 与 megacells [4.11,5) 本环境均满足（19.2.20 / 4.11.0）。
     // 装旧版 InsaneAE 时注册口缺失：mods.toml 写 `*`，由 InsaneAEIntegration.register() 的 catch 安静退场。
-    compileOnly 'curse.maven:insaneae-1627326:9474044'
+    // 1.1.5 的 appflux 可选地板 [1.21-2.1.6-neoforge,) 由 AppFlux 2.2.1 满足。
+    compileOnly 'curse.maven:insaneae-1627326:10408021'
     if (!project.hasProperty('noInsaneae')) {
-        localRuntime 'curse.maven:insaneae-1627326:9474044'
+        localRuntime 'curse.maven:insaneae-1627326:10408021'
     }
 
     // 双星合成引擎（AE2 Gravity Tech 内嵌的 twinstar_api）：只引用 PushBatcher / PushBatchers 两个类型，
@@ -551,7 +570,8 @@ dependencies {
     // **例外：`-Pemi` 口径开不了**——它把 emi 加进运行期，而 DE 的 emi 地板是 [1.1.24+1.21.1,)、本仓
     // libs.versions.toml 钉的是 1.1.22+1.21.1；FML 对**已安装的**可选依赖同样做版本检查，那个口径会直接加载失败。
     // 要恢复 EMI 口径得把 libs.versions.toml 的 emi 抬到 ≥1.1.24（本轮未验证）。
-    localRuntime 'curse.maven:data-energistics-1565514:9095664'            // 3.3.5（原 3.2.2 = 8841396）
+    // 2026-12-21 升到 3.4.0（构件 9449535，2026-11-05）：必需地板 ldlib2 [2.2.44,) 由 LDlib 2.2.52 满足，JEI 可选地板 >=19.56.0.433 由 19.76.1.484 满足。
+    localRuntime 'curse.maven:data-energistics-1565514:9449535'            // 3.4.0（原 3.3.5 = 9095664）
     // 用版本 id 而不是版本号：Modrinth 上 configuration 的 3.1.1 有 fabric / neoforge / forge 三个
     // 同名版本，写 3.1.1 会被解析到 forge 那份——FML 直接跳过该 jar（"is for Minecraft Forge or an
     // older version of NeoForge"），连带 data_energistics 的必需前置落空、整个 mod 加载失败。这一条与
@@ -559,13 +579,14 @@ dependencies {
     // “上次 runServer 跑过”不能当排除依据）。
     // 6Mztfq1u 才是 neoforge 那份（META-INF/neoforge.mods.toml，loaderVersion [2,)）。
     localRuntime 'maven.modrinth:configuration:6Mztfq1u'                   // data-energistics 的前置
-    localRuntime 'maven.modrinth:ae2utility:1.8.0'
+    localRuntime 'maven.modrinth:ae2utility:1.8.1'
     // a-useless-mod：2026-10-10 从 Modrinth 坐标换成 CurseForge。那个项目在 Modrinth 上已删除（API 返 404），
     // 而本机 gradle 缓存里还留着旧件，所以只有 CI 会解析失败——0.9.0 首轮发布就卡在这一步（Build 失败，
     // 未产生任何上传）。CF 坐标 project 1401600 / file 9089665 与之同源。
     // 2026-10-27 升到 2.4.6.2（构件 9332843）：ECO 21.2.11 的地板是 [1.21.1-2.4.6.2,)，
     // 旧的 2.4.5.11 会在预加载被 FML 拦下，必须与 ECO 同批升。
-    localRuntime 'curse.maven:some-useless-things-1401600:9332843'
+    // 2026-12-21 升到 2.5.0.1（构件 10400983，2026-12-18）：它把 data_energistics 可选地板抬到 [3.4.0,)，与上方 DE 同批升。
+    localRuntime 'curse.maven:some-useless-things-1401600:10400983'
     // Bigger AE2 21.2.3：满足 ECO 的 bigger_ae2 [21.2.3,)；必需前置只有 ae2 [19.0.26,)，本环境已满足。
     localRuntime 'maven.modrinth:tHmKhHkk:RjWjkDsE'
 
@@ -582,15 +603,15 @@ dependencies {
     // Runtime uses the same dev jar as compile: runClient is how the integration is exercised, and a
     // published artifact may lag the version this mod was developed against.
     // 21.2.11 起 FastPath 可在开发运行期直接验证（见上方 compileOnly 那段）。
-    localRuntime 'curse.maven:neo-eco-ae-extension-1460639:9813970'
+    localRuntime 'curse.maven:neo-eco-ae-extension-1460639:10484920'
     // Neo ECO Prototype: the unofficial L1 add-on for NEO ECO (drives, energy cells, bulk matrices,
     // interfaces and a pattern provider below ECO's L4 tier). Dev-only like every other optional
     // compatibility target - it is not a published dependency of this mod, and nothing in src/ names
     // its types: the cell management terminal reaches the storage side through ECO's own classes, and
     // this add-on's L1 drive is an ECO storage host like any other. It is loaded so that enumeration
     // can be exercised against it.
-    // Hard gate: 它 1.5.1（2026-11-27，构件 9844567）的 mods.toml 声明 neoecoae [21.3.0,)，与上面那条 ECO
-    // 精确配对——升 ECO 就必须同批升它，否则 FML 在预加载阶段按地板拦下；反过来装 1.4.3 配 21.3.0 也不行，它按
+    // Hard gate: 它 1.5.8（2026-12-14，构件 10305475）的 mods.toml 声明 neoecoae [21.3.1,)，与上面那条 ECO 21.3.2
+    // 精确配对（1.5.1 时地板是 [21.3.0,)）；升 ECO 就必须同批升它，否则 FML 在预加载阶段按地板拦下；反过来装 1.4.3 配 21.3.0 也不行，它按
     // 21.3.0 之前的 storage/** 老名字编译。1.3.6 起另有一项与本模组直接相关：SimplifyDriveBlockEntity
     // implements util.ICellHost 并补上 setCellStack(ItemStack)（我们在 issue #5 提的）。注意它的语义与
     // ECO 一致：清格传 null（EMPTY 会被 isItemValid 那道闸拒），占用时是替换而非拒绝。
@@ -598,7 +619,7 @@ dependencies {
     // （cn.dancingsnow.neoecoprototype.gametest.SupplyCellGuardProbe），模组构造阶段 NoClassDefFoundError。
     // 所以跑 GameTest 时加 -PnoNeoEcoPrototype 把它摘掉；普通 runClient/runServer 不受影响。
     if (!project.hasProperty('noNeoEcoPrototype')) {
-        localRuntime 'curse.maven:neo-eco-prototype-1695260:9844567'   // 1.5.1（2026-11-27；旧件 9350441 是 1.4.3）
+        localRuntime 'curse.maven:neo-eco-prototype-1695260:10305475'   // 1.5.8（2026-12-14；原 1.5.1 = 9844567）
     }
     // MEGA Cells: ECO 的联动清单要求 4.11.0+（大宗盘与小型大宗矩阵），Neo ECO Prototype 也把它列为可选前置。
     // 只进开发环境。Modrinth 把该项目放在 id jjuIRIVr 下（slug 也是 megacells），RPG4EriK = 4.11.0 for
@@ -609,18 +630,16 @@ dependencies {
     // 搬进 storage/** 后它在 RegisterEvent 期 NoClassDefFoundError（自报地板 [21.2.0,) 不带上限，FML 那道拦不住）。
     // 上游按 21.2.12 重发后再挂回来。
     // localRuntime 'curse.maven:eco-more-cell-1720697:9026477'
-    // LDLib: mandatory runtime dependency of Neo ECO AE Extension (its GUI library). Pin the exact
-    // version Neo ECO itself depends on (2.2.40) instead of a nearby release, so Gradle cannot
-    // downgrade the transitive requirement.
-    // Modrinth version id A8dTTrXo = ldlib2 1.21.1-2.2.40-neoforge.
-    localRuntime 'maven.modrinth:ldlib:A8dTTrXo'
+    // LDLib: mandatory runtime dependency of Neo ECO AE Extension (its GUI library) and Data Energistics.
+    // 2026-12-21 由 2.2.40 升到 2.2.52（Modrinth 版本 id KAvbtdoP）：ECO 21.3.2 要求 [2.2.40,)，
+    // Data Energistics 3.4.0 进一步要求 [2.2.44,)，取当前 1.21.1 最新正式版。
+    localRuntime 'maven.modrinth:ldlib:KAvbtdoP'
     // 开发运行期配方查看器默认 JEI：玩家侧的 JEI 兼容就在 runClient 里手动验证。需要回到 EMI 口径
     // 核对时用 -Pemi 启动（EMI 仍保留编译期兼容，见上面的 clientCompileOnly(libs.emi)）。
     //
     // JEI 走官方 maven，不进 libs/：libs/ 那份策略只给没有公共 maven 的本地 mod（目前只有 AECS）。
-    // 版本以 libs.versions.toml 的 jei 钉位为准，且必须与 EAE+ 仓库引用的那个版本
-    // （19.56.0.438，见其 build.gradle 的 compileOnly/runtimeOnly）一致——EAE+ 的终端兼容层就是对着这个
-    // 版本编的，错开就会重现上次「进世界即崩」。
+    // 版本以 libs.versions.toml 的 jei 钉位为准：2026-12-21 随 EAE+ 1.6.4.2 的 [19.64.0.455,) 地板升到 19.76.1.484，
+    // 不再停留在 19.56.0.438；EAE+ 的终端兼容层要求不低于这个地板。
     if (project.hasProperty('emi')) {
         localRuntime(libs.emi)
     } else {

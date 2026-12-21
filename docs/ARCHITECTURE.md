@@ -6,11 +6,11 @@
 
 （本目录 `docs/` 只放文档：本手册、平台说明两份、待办及其编写规则 `TODO_STYLE.md`、上游 API 请求、发版手册 `RELEASE.md`、编码模式注册规范 `ENCODING_MODES.md`、更新日志编写规则 `CHANGELOG_STYLE.md`、资产授权清单 `ASSET_LICENSES.md`，以及两份**本机本地**信息——`LOCAL_DEPS.md`（路径索引）与 `LOCAL_CLONES.md`（上游镜像基线），后两份已列入 `.gitignore`，不随仓库分发。仓库根只留 `README.md`、`CHANGELOG.md`、`CHANGELOG_UNRELEASED.md` 这三个按惯例必须在根的文件，外加给 AI 代理的入口 `AGENTS.md`。）
 
-版本基线：NeoForge 21.1.241 / MC 1.21.1 / AE2 19.2.20 / Java 21。取数口径是 `gradle/libs.versions.toml` 的 `ae2`（`build.gradle` 走 `libs.ae2`）；`gradle.properties` 里的 `ae2_version` 是未使用的历史键，不要把它当真相。
+版本基线：NeoForge 21.1.268 / MC 1.21.1 / AE2 19.2.20 / Java 21（2026-12-21 开发基线由 21.1.241 升到 21.1.268，`mods.toml` 声明地板仍为 `[21.1.241,21.2.0)`）。取数口径是 `gradle/libs.versions.toml` 的 `ae2`（`build.gradle` 走 `libs.ae2`）；`gradle.properties` 里的 `ae2_version` 是未使用的历史键，不要把它当真相。
 
 三条工程约束：
 
-- **只用 AE2 公共 API**：不反射内部类当 API，也不 mixin AE2 核心。现存唯一例外是客户端混入 `KeySortersMixin`（`@Mixin(targets = "appeng.client.gui.me.common.KeySorters")`，把终端「按 mod」排序的组内顺序换成数值序，`require = 0` + `required: false`，AE2 改签名时只是静默失效；见 §7）。新增例外必须有明确理由，并记进 `UPSTREAM_API_REQUESTS.md`（属上游行为时）或该例外旁的代码注释。
+- **只用 AE2 公共 API**：不反射内部类当 API，也不 mixin AE2 核心。现存两处例外：客户端 `KeySortersMixin`（`@Mixin(targets = "appeng.client.gui.me.common.KeySorters")`，把终端「按 mod」排序的组内顺序换成数值序，`require = 0` + `required: false`，AE2 改签名时只是静默失效；见 §7）；服务端 `CraftingCpuLogicBatchMixin` 及其三个访问器混入（只在 `executeCrafting` 的 HEAD 尝试整批交接，返回 0 时原版方法照常执行，用于把 CPU 库存整批交给批处理装配室；外来 CPU 注入按 `CpuBatchGuards` 自动回退；同样 `require = 0` + `required: false`）。新增例外必须有明确理由，并记进 `UPSTREAM_API_REQUESTS.md`（属上游行为时）或该例外旁的代码注释。
 - **美术资源归本项目**：机器资源统一放 `assets/ae2_pattern_disk/textures/`，不直接引用 `ae2:` 纹理。借用的复制件清单与授权分档见 `docs/ASSET_LICENSES.md`；零件/物品显示模型仍继承 `ae2:item/display_base`、`ae2:part/display_off`、`ae2:item/cable_interface`，这算模型继承而不是贴图借用。
 
 ---
@@ -25,7 +25,7 @@
 | `client` | `src/client/java` | 只在客户端加载。`build.gradle` 刻意把它与 main 分开，让公共代码无法误引客户端类——这不是洁癖，是编译期防线 |
 | `main/templates` | `src/main/templates` | `neoforge.mods.toml` 模板，构建期展开 |
 | `generated` | `src/generated/resources` | 数据生成的输出目录（`build.gradle` 已把 `--output` 指向它并接进 main 资源）。当前为空——没跑过 datagen |
-| `test` | `src/test/java` | 元件表快照、差量包与占用统计缓存的 JUnit 回归测试，以及磁盘宿主的契约测试（终端样板栏的覆写锚点、存档键字面量）；三套 GameTest（供应器、谐振、欠账守卫）用 `./gradlew runGameTestServer -PnoNeoEcoPrototype` 跑（原型件的类在 GameTest 服务端缺失）；界面交互与时序另需实机验证 |
+| `test` | `src/test/java` | 元件表快照、差量包与占用统计缓存的 JUnit 回归测试，以及磁盘宿主的契约测试（终端样板栏的覆写锚点、存档键字面量）；GameTest（供应器、谐振、欠账守卫、CPU 整批混入是否挂上）用 `./gradlew runGameTestServer -PnoNeoEcoPrototype` 跑（原型件的类在 GameTest 服务端缺失）；界面交互与时序另需实机验证 |
 
 模块信息写在 `src/main/templates/META-INF/neoforge.mods.toml`，不要直接改构建产物。
 
@@ -36,7 +36,7 @@
 | （根包） | 3 | 模组入口 `AE2PatternDisk`、注册表 `AEPatternRegistries`、AECS 在场才注册的 `MeteoritePatternProviderRegistrations` |
 | `api` | 18 | **对外稳定面**。给"搬运磁盘"与"供应样板"的第三方模组用，包路径与签名改动等于破坏兼容 |
 | `common` | 1 | capability 注册入口 `AEPatternDiskCapabilities` |
-| `common/logic` | 34 | 纯逻辑。不依赖菜单、屏幕、网络，可在服务端线程之外读懂 |
+| `common/logic` | 37 | 纯逻辑。不依赖菜单、屏幕、网络，可在服务端线程之外读懂 |
 | `common/menu` | 4 | 这一层只剩共用骨架：`AbstractPatternDiskTermMenu`、`IPatternDiskTerminalHost`、`ClientActionPayload`、转存器菜单 |
 | `common/menu/cell` | 22 | 元件管理终端全套：菜单、搬运、编码槽编辑、两个管理域、驱动器扫描与用量、分区/升级库存 |
 | `common/menu/pattern` | 21 | 样板编码终端、管理终端、三个供应器菜单，以及编码状态机与磁盘索引 |
@@ -57,9 +57,9 @@
 | `client/integration` | 34 | JEI / EMI / IPN / JECH 与各邻居的客户端侧适配 |
 | `client/sort` | 4 | 排序口径（数值序、阶层表、名字门槛） |
 | `client/render` | 2 | 高效分子装配室的 BEISR 与驱动器高亮 |
-| `mixin` | 1 | `KeySortersMixin`，在客户端源集，见 §7 |
+| `mixin` | 5 | 服务端 4 个 CPU 整批交接混入（主源集）与客户端 `KeySortersMixin`（客户端源集），见 §7 |
 
-主源集 223 个 `.java`，客户端源集 89 个。
+主源集 230 个 `.java`，客户端源集 89 个。
 
 ### 分层规矩
 
@@ -406,6 +406,7 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 - `assets/ae2/screens/ae2_pattern_disk/`：终端布局 JSON（每台机器一份，当前 19 份，改布局先改这里）
 - `ae2guide` 与 `ae2guide/_zh_cn`：GuideME 指南，中英各一份——**两份要同步改**；页内**不放合成配方展示**（`<RecipeFor>` / `<RecipesFor>` / `<Recipe>` 一律不用），配方统一由 JEI/EMI 呈现——配方一改，手册里的配方就成了过时的说法，而它没人会去更新。
 - `ae2_pattern_disk.mixins.json` + `src/client/java/.../mixin/KeySortersMixin.java`（**客户端源集**）：AE2 物品网格"按 mod"排序在组内比字符串，于是 16k 排在 1k 前；混入在比较器构造处插一脚。只在当前屏幕是本模组终端、"数值排序"开着、且档位是 mod 时生效；`require = 0` 加 `required: false`，AE2 改签名时它只是静默失效
+- 同一份混入配置的 `mixins` 列表另有 4 个服务端混入（**主源集**）：`CraftingCpuLogicBatchMixin` 在 `executeCrafting` 的 HEAD 尝试把 CPU 库存里的整批原材料交给实现了 `BatchPatternReceiver` 的供应器（批处理装配室），每次整批交接计 1 次 CPU 操作；`ExecutingCraftingJobBatchMixin`、`TaskProgressAccessMixin`、`ElapsedTimeTrackerAccessMixin` 只暴露任务表、剩余份数与容器计时入口。回退由 `CpuBatchGuards` 统一处理：NEO ECO / 万象构序按所有权查询让路；Thunderbolt、InsaneAE、ae2lt 等会改 CPU 但没有所有权查询口的邻居在场时全局停用本注入；交接前失败回滚 CPU 库存，接收方接下后的记账异常只暂停任务、不回滚材料。混入优先级 500，失效方式同样是 `require = 0` 加 `required: false`。
 - `accesstransformer.cfg` / `mods_accessor.cfg`：访问 AE2 的非公开成员
 
 ---
@@ -422,16 +423,16 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 
 - AE2 / GuideME：在 `gradle/libs.versions.toml` 里声明，`compileOnly`（AE2 另加 `accessCompileOnly` 与 `clientCompileOnly`），运行时由整合包提供。
 - JEI / EMI：`clientCompileOnly`，只是编译期 API。AE2WTLib / Jade / Polymorph / IPN 经 maven 或 CurseForge 自动解析，不需要本地 jar。
-- NEO ECO：`compileOnly` / `clientCompileOnly` 与开发运行期都用 CurseForge 发布件 `curse.maven:neo-eco-ae-extension-1460639:9813970`（21.3.0，2026-11-25）。不再需要本地 jar，也没有 `-PecoApiJar` 这类快照开关。本模组在 `mods.toml` 里把它的地板写成 `[21.3.0,)`，原因有两个：大宗压缩链的两个查询从 21.2.12 起随发布件提供（集成层编译期直接调用）；而 21.3.0 把 `ECOStatefulBatchCalculator` 一类非 api 类型搬进 `grid/**`，`ECOFastPathDispatchProvider.Preparation` 的构造器描述符因此改变，批处理装配室的 FastPath 适配器只在新描述符上可解析——旧 ECO 上不是加载期报错，而是派发时 `NoSuchMethodError`。装更旧的 ECO 时整包停在加载阶段（FML 只用 systemMods 构加载列表，报错屏点名这条区间）。21.3.0 整包 1695→1957 个类、715 删 977 增，但 `api.*` 零删除（191→203），本模组绑定的 10 个 api 类型公开签名逐字相同，因此 `src/` 无需改动。运行期 `Neo ECO Prototype` 1.5.1 同样要求 `[21.3.0,)`，所以这两条坐标必须同批升；ECO 21.3.0 另把 ae2lt 抬到 `[2.1.4-beta3,)`、molecularmanipulator 抬到 `[21.3.0.3,)`，开发环境的两条坐标也随之同批升。21.2.11 起 `ECOFastPathFacade` 会经 `ECOParallelCraftingProviders` 发现本模组的适配器（上游 issue #134），批处理装配室的 `long` / `BigInteger` 大批量入口随之生效；21.3.0 又给同一个类加了 `registerFastPath` / `pushForJob` / `ownsJobPush` / `findFastPath`（纯新增，我们没有改用）。
-- ExtendedAE Plus：`compileOnly` / `clientCompileOnly` / 开发运行期都用 CurseForge 发布件 `curse.maven:extendedae-plus-1337639:8998231`（1.6.3，2026-09-28）。这个版本同时解决了两件事：带本模组要的终端兼容层接口（`IPatternUploadMenu` / `IPatternUploadTerminal`，1.6.2 没有），且修掉了 1.6.2 与 JEI 19.56 的不兼容（它的 `BookmarkOverlayMixin` 改引用 `mezz.jei.common.input.handlers`）。不再需要本地 jar；`-PeaePlusJar=<路径>` 保留为应急覆盖。
-- AECS：放到 `libs/ae2cs-1.21.1-1.3.0.jar`，只作运行时。**这份仍是本地件**：CurseForge 与 Modrinth 上最新的 1.21.1 发布版都停在 1.2.1（2026-07-24），1.3.0 只存在于上游 `1.21.1-main` 分支，未发版。
-- InsaneAE：`compileOnly` 与 `localRuntime` 都用 CurseForge 发布件 `curse.maven:insaneae-1627326:9474044`（1.1.3，2026-11-06），只取 `quantum` 包的 `BulkCraftingHandler` 与 `BulkCraftingProviderAdapters` 两个类型，引用全在 `integration/insaneae`。2026-11-07 起**常驻开发运行期**（`runClient` / `runServer` 都装），用来实机验证整批派发；它对 AE2 的合成 CPU 有 mixin，而默认环境里 ECO / 万象构序 / 闪电科技同样改派发链路，共存出问题时用 `-PnoInsaneae` 摘掉做对照。注册口从 1.1.3 起才有，装更旧的 InsaneAE 时由 `InsaneAEIntegration.register()` 的 `catch` 让这一项集成安静退场，所以 `mods.toml` 写 `*` 而不是地板。
+- NEO ECO：`compileOnly` / `clientCompileOnly` 与开发运行期都用 CurseForge 发布件 `curse.maven:neo-eco-ae-extension-1460639:10484920`（21.3.2，2026-12-20）。不再需要本地 jar，也没有 `-PecoApiJar` 这类快照开关。本模组在 `mods.toml` 里把它的地板写成 `[21.3.0,)`，原因有两个：大宗压缩链的两个查询从 21.2.12 起随发布件提供（集成层编译期直接调用）；而 21.3.0 把 `ECOStatefulBatchCalculator` 一类非 api 类型搬进 `grid/**`，`ECOFastPathDispatchProvider.Preparation` 的构造器描述符因此改变，批处理装配室的 FastPath 适配器只在新描述符上可解析——旧 ECO 上不是加载期报错，而是派发时 `NoSuchMethodError`。装更旧的 ECO 时整包停在加载阶段（FML 只用 systemMods 构加载列表，报错屏点名这条区间）。21.3.0 整包 1695→1957 个类、715 删 977 增，但 `api.*` 零删除（191→203），本模组绑定的 10 个 api 类型公开签名逐字相同，因此 `src/` 无需改动。运行期 `Neo ECO Prototype` 现为 1.5.8（2026-12-14，CF 10305475），它要求 `[21.3.1,)`，与 ECO 21.3.2 配对；ECO 21.3.2 另把 ae2lt 抬到 `[2.1.5,)`、molecularmanipulator 抬到 `[21.3.1,)`，开发环境已同批升到 ae2lt 2.1.5 / OmniSequence 21.3.1.3 / Applied Enhancements 1.2.4。21.2.11 起 `ECOFastPathFacade` 会经 `ECOParallelCraftingProviders` 发现本模组的适配器（上游 issue #134），批处理装配室的 `long` / `BigInteger` 大批量入口随之生效；21.3.0 又给同一个类加了 `registerFastPath` / `pushForJob` / `ownsJobPush` / `findFastPath`（纯新增，我们没有改用）。
+- ExtendedAE Plus：`compileOnly` / `clientCompileOnly` / 开发运行期都用 CurseForge 发布件 `curse.maven:extendedae-plus-1337639:9677920`（1.6.4.2，2026-11-18）。这个版本带本模组要的终端兼容层接口（`IPatternUploadMenu` / `IPatternUploadTerminal`，1.6.2 没有），并已修掉 1.6.2 与旧 JEI 的 `BookmarkOverlayMixin` 包路径不兼容；它同时把 JEI 可选地板抬到 `[19.64.0.455,)`，所以 2026-12-21 把 `gradle/libs.versions.toml` 的 JEI 升到 19.76.1.484（GuideME 同步升 21.1.22 以满足 AE2LT 2.1.5 的 `[21.1.22,)` 地板）。不再需要本地 jar；`-PeaePlusJar=<路径>` 保留为应急覆盖。
+- AECS：放到 `libs/ae2cs-1.21.1-1.3.0.jar`，只作运行时。**这份仍是本地件**：CurseForge 的 1.21.1 发布版停在 1.2.1（2026-07-24），Modrinth 有 1.3.0+alpha 预发布（2026-11-18）；本地 1.3.0 保持 9-28 构建未替换（本仓编译期另走 `1.21.1-1.2.1` 的公开类）。
+- InsaneAE：`compileOnly` 与 `localRuntime` 都用 CurseForge 发布件 `curse.maven:insaneae-1627326:10408021`（1.1.5，2026-12-18；2026-12-21 由 1.1.3 升），只取 `quantum` 包的 `BulkCraftingHandler` 与 `BulkCraftingProviderAdapters` 两个类型，引用全在 `integration/insaneae`。2026-11-07 起**常驻开发运行期**（`runClient` / `runServer` 都装），用来实机验证整批派发；它对 AE2 的合成 CPU 有 mixin，而默认环境里 ECO / 万象构序 / 闪电科技同样改派发链路，共存出问题时用 `-PnoInsaneae` 摘掉做对照。注册口从 1.1.3 起才有，装更旧的 InsaneAE 时由 `InsaneAEIntegration.register()` 的 `catch` 让这一项集成安静退场，所以 `mods.toml` 写 `*` 而不是地板。
   同批把开发运行期的 AppliedFlux 从 Modrinth `4x40hq9D`（2.1.5）换成 CurseForge
-  `curse.maven:applied-flux-965012:9288549`（2.1.7）：InsaneAE 把 appflux 列为可选
-  `[1.21-2.1.6-neoforge,)`，FML 对**已安装**的可选依赖同样查区间，2.1.5 会在 pre-loading 直接拦下整包；
+  `curse.maven:applied-flux-965012:9288549`（2.1.7），2026-12-21 再升到 2.2.1（CF 10326147）：InsaneAE 把 appflux 列为可选
+  `[1.21-2.1.6-neoforge,)`，FML 对**已安装**的可选依赖同样查区间，低于地板会在 pre-loading 直接拦下整包；
   本仓的 AppFlux 集成走反射、不绑它的类型，换件不需要改代码。
 - Thunderbolt Core：`compileOnly` / `clientCompileOnly` / `localRuntime` 同为
-  `maven.modrinth:thunderbolt-core:2.0.3`。2.0.3 起 `integration/ae2lt/batch` 编译期直接调
+  `maven.modrinth:thunderbolt-core:2.0.4`（2026-12-21 由 2.0.3 升；同批 ae2lt 2.1.5、ae2ltpp 1.2.4）。2.0.3 起 `integration/ae2lt/batch` 编译期直接调
   `BatchProviderAdapters` / `BatchProviderResolver` / `IBatchCraftingProvider`：CPU 自己提取并记账材料，
   适配器只拿到单份只读模板，缩放成总量后交给机器的 `acceptPatternBatch`，返回值换成「未接受份数」。
   门禁按 `thunderbolt` modid（API 在库里，AE2LT 本体把它列为必需前置 `[2.0.3,3.0.0)`）；

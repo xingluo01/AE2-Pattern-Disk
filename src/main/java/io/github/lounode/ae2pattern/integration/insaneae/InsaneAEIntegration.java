@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import jp.main.taikun.insaneae.quantum.BulkCraftingProviderAdapters;
 
 import io.github.lounode.ae2pattern.common.block.entity.BatchAssemblerBlockEntity;
+import io.github.lounode.ae2pattern.common.logic.CpuBatchGuards;
 
 /**
  * InsaneAE 集成的落地点：把批处理装配室登记进它的批量 provider 适配器注册表。
@@ -46,6 +47,9 @@ public final class InsaneAEIntegration {
      * handler 类根本不会被碰。</p>
      */
     public static void register() {
+        // InsaneAE 会直接改原版 executeCrafting 且没有「这次派发归我」的查询口：本模组自己的 CPU 注入
+        // 一律退场，让 InsaneAE 的整批路径（已通过 adapter 接手本机器）或原版单份路径接管。
+        CpuBatchGuards.disable("insaneae");
         try {
             BulkCraftingProviderAdapters.register(
                     BatchAssemblerBlockEntity.class,
