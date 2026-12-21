@@ -122,6 +122,12 @@ public final class BatchSynthesisEngine {
             }
             boolean covered = false;
             for (var candidate : input.candidates()) {
+                // AE2 的 getPossibleInputs() 在启用替换时会把配方原料标签里的所有物品都列出来，
+                // 但其中一部分会被 IInput.isValid 拒掉（例如替换后配方结果改变的特种配方）。
+                // 只有 isValid 认可的候选才能进入批量摊销，否则建格后配方返回空，核对失败。
+                if (!input.accepts(candidate.key(), world)) {
+                    continue;
+                }
                 // One craft consumes the template count times the amount one template holds - for a fluid
                 // substituted bucket slot that is the container's whole content, not one unit.
                 long needed = input.neededFor(candidate.key());
@@ -261,6 +267,10 @@ public final class BatchSynthesisEngine {
      * @return the key per input slot ({@code null} for holes), or {@code null} when the batch cannot be sized
      */
     private @Nullable List<AEKey> resolveUniformInputs(PatternPlan plan, long jobs) {
+        var world = level.get();
+        if (world == null) {
+            return null;
+        }
         var inputs = plan.inputs();
         var resolved = new ArrayList<AEKey>(inputs.size());
         for (var input : inputs) {
@@ -270,6 +280,10 @@ public final class BatchSynthesisEngine {
             }
             AEKey covered = null;
             for (var candidate : input.candidates()) {
+                // 同样按样板自己的有效性门槛筛选：标签展开出的候选并不都等于可替换物品。
+                if (!input.accepts(candidate.key(), world)) {
+                    continue;
+                }
                 long needed = input.neededFor(candidate.key());
                 if (needed <= 0 || needed > Long.MAX_VALUE / jobs) {
                     return null;
@@ -466,6 +480,10 @@ public final class BatchSynthesisEngine {
 
     private @Nullable AEKey resolveVariant(PatternPlan.Input input, @Nullable Level world, KeyCounter buffer) {
         for (var candidate : input.candidates()) {
+            // 替换配方展开的候选可能被样板拒绝；声明候选本身通常有效，但统一走同一个校验口。
+            if (world != null && !input.accepts(candidate.key(), world)) {
+                continue;
+            }
             long needed = input.neededFor(candidate.key());
             if (needed <= 0) {
                 // Malformed slot: an unusable amount must never reach the cells as a free or negative extract.

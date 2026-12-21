@@ -53,6 +53,7 @@ class FluidSubstitutionInputTest {
                 .thenReturn(new GenericStack[] { new GenericStack(key, templateAmount) });
         when(input.getMultiplier()).thenReturn(multiplier);
         when(input.getRemainingKey(any())).thenReturn(null);
+        when(input.isValid(any(), any())).thenReturn(true);
 
         var pattern = mock(IPatternDetails.class);
         when(pattern.getInputs()).thenReturn(new IPatternDetails.IInput[] { input });
@@ -152,6 +153,7 @@ class FluidSubstitutionInputTest {
         when(input.getPossibleInputs()).thenReturn(new GenericStack[] { new GenericStack(water, 5000) });
         when(input.getMultiplier()).thenReturn(1L);
         when(input.getRemainingKey(any())).thenReturn(null);
+        when(input.isValid(any(), any())).thenReturn(true);
         when(supported.getInputs()).thenReturn(new IPatternDetails.IInput[] { input });
         when(supported.getOutputs()).thenReturn(List.of(new GenericStack(product, 1)));
         when(supported.assemble(any(), any())).thenReturn(stone);
