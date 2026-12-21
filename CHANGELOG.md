@@ -6,6 +6,26 @@
 
 本文件只留**已发布**的版本；待发的改动累积在 [CHANGELOG_UNRELEASED.md](CHANGELOG_UNRELEASED.md)，发版时整段并入。
 
+## [0.9.21] - 2026-12-21
+
+### 改进
+
+- 改进**批处理装配室的 CPU 送料**：无其它模组接管时整批交接原料，有接管时自动回退
+- 改进**批处理装配室的配方核对**：支持可替换输入，按样板声明与实际配方筛选替代品
+- 改进**批处理装配室的加速卡**：每条样板独立下单线程与计时，线程数随加速卡翻倍至最多 16 条
+- 改进**批处理装配室的存储元件**：逐槽可设优先级与玩家／自动化来源筛选，主界面有齿轮入口
+- 改进**终端搜索栏**：磁盘栏专搜标记且无需 `#` 前缀，补全占位与提示文案
+- 改进**终端搜索栏**：过滤模式按钮提示改为显示当前档位，额外搜索栏均支持右键清空
+
+### English
+
+- Improved **batch assembler CPU feeding**: batches materials when no mod owns the crafting CPU, falling back automatically
+- Improved **batch assembler recipe verification**: supports substitutable inputs and filters valid alternatives
+- Improved **batch assembler acceleration cards**: each pattern gets its own order thread and timer, up to 16 with four cards
+- Improved **batch assembler storage cells**: per-slot priority and player/automation source filters, with gear buttons
+- Improved **terminal search bars**: the disk bar searches marks only without a `#` prefix, with new placeholders and tooltips
+- Improved **terminal search bars**: the filter mode tooltip names the current mode, and extra bars clear on right click
+
 ## [0.9.20] - 2026-12-19
 
 ### 修复
