@@ -73,6 +73,12 @@ final class ProviderPushTargets {
     /** 全部已装样板的输入集合缓存（阻挡档判据用）；样板重建时作废。 */
     private Set<AEKey> cachedPatternInputs;
 
+    /** 样板 canonical 身份集：磁盘重建会产出新对象，归属记忆要靠它保持同一张样板的身份。 */
+    private final CanonicalPatterns canonicalPatterns = new CanonicalPatterns();
+
+    /** 智能阻挡的目标归属：目标（坐标 + 接入面）上一次成功收下的是哪张样板。 */
+    private final ProviderTargetOwnership targetOwners = new ProviderTargetOwnership();
+
     /** 只报一次的「部分投出」纸条，避免同一样板长期短少时刷屏。 */
     private final Set<IPatternDetails> partialWarned = new HashSet<>();
 
@@ -81,16 +87,21 @@ final class ProviderPushTargets {
         this.settings = settings;
     }
 
-    /** 样板集合变了：阻挡档的全量输入缓存得重建。 */
-    void invalidatePatternInputs() {
+    /** 样板集合变了：阻挡档的全量输入缓存与样板身份映射都要重建（归属记忆保留，靠身份映射延续）。 */
+    void onPatternsChanged(Iterable<IPatternDetails> patterns) {
         cachedPatternInputs = null;
+        canonicalPatterns.rebuild(patterns);
+    }
+
+    /** 清空目标归属记忆：读档、拆机、切换阻挡档时调用。 */
+    void resetTargetMemory() {
+        targetOwners.clear();
     }
 
     /** 一次投进目标。{@code inventoryOnly} 为真时跳过机器（机器只认「一份」语义，合并批不能塞给它）。
      *
      * @return 是否算已交付（{@code Delivery != NONE}） */
-    boolean deliver(IPatternDetails details, KeyCounter[] inputs, Set<AEKey> ownInputs,
-            boolean inventoryOnly) {
+    boolean deliver(IPatternDetails details, KeyCounter[] inputs, boolean inventoryOnly) {
         var be = host.blockEntity();
         if (!(be.getLevel() instanceof ServerLevel level)) {
             return false;
@@ -104,12 +115,7 @@ final class ProviderPushTargets {
                 var fromUs = facing.getOpposite();
                 var machine = ICraftingMachine.of(level, adjacentPos, fromUs);
                 if (machine != null && machine.acceptsPlans()) {
-                    if (settings.blockingMode() == ProviderBlockingMode.SMART
-                            && hasForeignInput(level, adjacentPos, level.getBlockEntity(adjacentPos), fromUs, fromUs,
-                                    ownInputs)) {
-                        takenByMachine.add(facing);
-                        continue;
-                    }
+                    // 机器原子收下整张样板，不参与阻挡判定（与父类、闪电科技同口径）。
                     if (machine.pushPattern(details, inputs, fromUs)) {
                         host.resetCraftingLock();
                         return true;
@@ -123,6 +129,9 @@ final class ProviderPushTargets {
             return false;
         }
 
+        var smartBlocking = settings.blockingMode() == ProviderBlockingMode.SMART;
+        var canonicalPattern = smartBlocking ? canonicalPatterns.resolve(details) : null;
+
         for (var facing : sides) {
             if (takenByMachine.contains(facing)) {
                 continue;
@@ -131,9 +140,10 @@ final class ProviderPushTargets {
             var adjacentBe = level.getBlockEntity(adjacentPos);
             var fromUs = facing.getOpposite();
 
-            if (settings.blockingMode() == ProviderBlockingMode.SMART) {
-                if (hasForeignInput(details, inputs, level, adjacentPos, adjacentBe, fromUs, ownInputs)) {
-                    // 目标里已经有别的配方的原料：换一个目标，这才是「智能阻挡」。
+            if (smartBlocking) {
+                if (isBlockedBySmartBlocking(level, adjacentPos, adjacentBe, fromUs, details, inputs,
+                        canonicalPattern)) {
+                    // 目标想收的是别的样板（或持有别的样板的原料）：换一个目标。
                     continue;
                 }
             } else if (host.isBlocking() && containsAnyPatternInput(level, adjacentPos, adjacentBe, fromUs)) {
@@ -150,6 +160,9 @@ final class ProviderPushTargets {
 
             var result = pushToTarget(details, inputs, targets);
             if (result != Delivery.NONE) {
+                if (smartBlocking) {
+                    claimTarget(level, adjacentPos, adjacentBe, fromUs, details, inputs, canonicalPattern);
+                }
                 // 全额与部分都算已交付：材料已经进了目标，重投就是复制。
                 // 锁定合成只能清、不能重新武装（父类 onPushPatternSuccess 是 private），但清锁仍要做。
                 host.resetCraftingLock();
@@ -264,9 +277,38 @@ final class ProviderPushTargets {
         return complete[0] ? Delivery.ALL : Delivery.PARTIAL;
     }
 
-    /** 按样板各输入声明的接入面检查目标内容；任一实际投递目标混入外来项就阻断。 */
-    private static boolean hasForeignInput(IPatternDetails details, KeyCounter[] inputs, ServerLevel level,
-            BlockPos pos, @Nullable BlockEntity be, Direction meSide, Set<AEKey> ownInputs) {
+    /**
+     * 智能阻挡：逐接入面检查目标归属。归属当前样板的面放行；未归属的面只要目标里有任一已装样板的输入就阻断。
+     * 目标里读不到存储时按「不含样板输入」处理，随后 {@code resolveTargets} 会因解析不到目标而跳过。
+     */
+    private boolean isBlockedBySmartBlocking(ServerLevel level, BlockPos pos, @Nullable BlockEntity be,
+            Direction meSide, IPatternDetails details, KeyCounter[] inputs, IPatternDetails canonicalPattern) {
+        for (var accessSide : accessSides(details, inputs, meSide)) {
+            var block = level.getBlockState(pos).getBlock();
+            var owned = targetOwners.isOwnedBy(pos, accessSide, be, block, canonicalPattern);
+            var hasPatternInputs = false;
+            if (!owned) {
+                var target = targetAt(level, pos, be, meSide, accessSide, host.actionSource());
+                hasPatternInputs = target != null && target.containsPatternInput(allPatternInputs());
+            }
+            if (ProviderBlockingRules.isBlocked(owned, hasPatternInputs)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 投递成功后把实际用到的接入面都记到当前样板名下。 */
+    private void claimTarget(ServerLevel level, BlockPos pos, @Nullable BlockEntity be, Direction meSide,
+            IPatternDetails details, KeyCounter[] inputs, IPatternDetails canonicalPattern) {
+        var block = level.getBlockState(pos).getBlock();
+        for (var accessSide : accessSides(details, inputs, meSide)) {
+            targetOwners.claim(pos, accessSide, be, block, canonicalPattern);
+        }
+    }
+
+    /** 本次投递实际会用到的接入面：每个 key 取样板声明的面，没声明就退回邻居对着我们的那一面。 */
+    private static Set<Direction> accessSides(IPatternDetails details, KeyCounter[] inputs, Direction meSide) {
         var strategySides = EnumSet.noneOf(Direction.class);
         for (var counter : inputs) {
             if (counter == null) {
@@ -280,19 +322,7 @@ final class ProviderPushTargets {
         if (strategySides.isEmpty()) {
             strategySides.add(meSide);
         }
-        for (var strategySide : strategySides) {
-            if (hasForeignInput(level, pos, be, meSide, strategySide, ownInputs)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** 目标内容快照里是否存在与本样板无关的原料。读不到存储（无 ME 能力也无外部存储）时按「无外来物」处理。 */
-    private static boolean hasForeignInput(ServerLevel level, BlockPos pos, @Nullable BlockEntity be, Direction meSide,
-            Direction strategySide, Set<AEKey> ownInputs) {
-        var storage = storageAt(level, pos, be, meSide, strategySide);
-        return storage != null && ProviderBlockingRules.hasForeignInput(storage.getAvailableStacks(), ownInputs);
+        return strategySides;
     }
 
     /**

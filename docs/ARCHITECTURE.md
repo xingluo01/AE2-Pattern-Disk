@@ -466,6 +466,8 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 - **供应器的两条自管路径**（智能阻挡、发配倍增）不经过父类 `PatternProviderLogic.pushPattern`：
   - 锁定合成只能靠 `resetCraftingLock()` 补上（父类 `onPushPatternSuccess` 是 private），不要动那行调用；
   - 档位 `ALL` 走倍增时，阻挡判据由 `containsAnyPatternInput()` 自己重放（父类只在它自己的 pushPattern 里判）；
+  - 档位 `SMART` 用「目标归属记忆 + 原版并集阻挡」：`ProviderTargetOwnership` 按（相邻坐标 + 接入面）记住上次成功投递的样板，带方块/方块实体身份校验；`CanonicalPatterns` 在每次 `updatePatterns()` 重建时按 equals 让旧样板认领新解码对象，保证归属比较的身份稳定。同归属放行；未归属且 `allPatternInputs()` 命中才挡；归属不落盘，读档、拆机、换档时 `resetTargetMemory()`。`SMART` 也把 AE2 的 `BLOCKING_MODE` 写 YES（与闪电科技同样板模式同构，第三方口径一致），实际投递走本类自管路径。机器分支（`ICraftingMachine.acceptsPlans()`）不做阻挡，直接交回机器原子接收；
+  - `SMART` 的判定统一走 `ProviderBlockingRules.isBlocked(owned, containsAnyPatternInput)`；**不要退回「目标里出现样板输入以外的物品就挡」的补集扫描**——机器里的升级卡、产物、内部缓冲都会被当成外来物，目标永久锁死（0.9.21 的反馈根因）；
   - 发配倍增的合并表 `pendingBatches` **会进存档**（`writeToNBT` → 编码样板物品 + 每份按槽的输入；`readFromNBT` 只搬原始 tag，首个 tick 有 `level` 时才解码）。落地判据是「玩家设的份数上限」（`BoostMergeLimit.isDue`）或「发送方停手满 `QUIET_TICKS` 个 tick」。**不能恢复成每 tick 无条件清空**——那会把 IO 次数绑到 tick 数上，合并形同虚设，原材料会陆陆续续单独写进目标。填 0（不设限）时只剩停手判据，发送方一直不停手就一直在攒：那是有意的取舍，要上界就填数字，不要用计时去偷懒。两种形态都由宿主 tick 逼一次——方块形态是 `AbstractDiskPatternProviderBlockEntity#serverTick`，面板形态是 `AE2PatternDisk` 里注册的 `LevelTickEvent.Post` → `AbstractDiskPatternProviderPart#pumpLogic(level)`（部件没有方块实体那种 tick 回调，网格的 tick 服务槽归 AE2 的供应器逻辑，所以走世界 tick）。
   - 写入存档的撺批份数有硬上限 `MAX_PERSISTED_BATCHES`（512）：超出部分只留在内存，`0`（不设限）时不封的话一张大订单能把存档搅到数 MB。
   - 退回网络失败的材料进 `pendingReturns` 缓冲（也进存档），每 `QUIET_TICKS` 重试一次；**不能改成掉在地上**——掉落物会过期、玩家也未必在场，那是不可回滚的丢料。只有拆机（`addDrops`）才掉。

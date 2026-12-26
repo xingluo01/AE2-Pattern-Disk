@@ -150,7 +150,7 @@
   "gui.ae2_pattern_disk.provider.blocking": "阻擋模式",
   "gui.ae2_pattern_disk.provider.blocking.all": "容器記憶體在樣板所需的一份合成材料時暫停傳送。",
   "gui.ae2_pattern_disk.provider.blocking.default": "忽略目標容器內的物品",
-  "gui.ae2_pattern_disk.provider.blocking.smart": "容器記憶體在樣板所需材料以外的物品時暫停傳送。",
+  "gui.ae2_pattern_disk.provider.blocking.smart": "同一目標只接收同一張樣板直到原料清空；空目標先到先得。",
   "gui.ae2_pattern_disk.provider.extraction": "產物抽取",
   "gui.ae2_pattern_disk.provider.extraction.off": "不抽取目標產物",
   "gui.ae2_pattern_disk.provider.extraction.normal": "抽取目標產物",

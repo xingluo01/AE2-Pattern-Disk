@@ -5,7 +5,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -50,7 +49,7 @@ interface PendingHost {
     InternalInventory mirror();
 
     /** 一次完整投递：返回是否算已交付（对应宿主的 {@code Delivery != NONE}）。 */
-    boolean deliver(IPatternDetails details, KeyCounter[] inputs, Set<AEKey> ownInputs, boolean inventoryOnly);
+    boolean deliver(IPatternDetails details, KeyCounter[] inputs, boolean inventoryOnly);
 
     /** 回落到父类 {@code pushPattern} 的发送队列。 */
     boolean superPushPattern(IPatternDetails details, KeyCounter[] inputs);
@@ -164,7 +163,6 @@ final class ProviderPendingBatches {
         if (batch == null || batch.isEmpty()) {
             return;
         }
-        var ownInputs = ProviderPushTargets.declaredInputs(details);
         // 合并成一次 IO：槽数对不上时 merge 返回 null（那两种到货形状下标意义不同，按下标截断会丢料），
         // 那就跳过合并、直接走下面的逐份路径。
         //
@@ -172,14 +170,14 @@ final class ProviderPendingBatches {
         // 不给机器），而单份恰好是机器最愿意接的形状。所以它走逐份路径的 deliver(..., false)。
         var mergedInputs = batch.size() > 1 ? BoostMerge.merge(batch) : null;
         if (mergedInputs != null) {
-            if (host.deliver(details, mergedInputs, ownInputs, true)) {
+            if (host.deliver(details, mergedInputs, true)) {
                 // ALL 与 PARTIAL 都算已接管：合并批已进入目标，重投就是复制。
                 return;
             }
         }
         var leftover = new ArrayList<KeyCounter[]>();
         for (var one : batch) {
-            if (host.deliver(details, one, ownInputs, false)) {
+            if (host.deliver(details, one, false)) {
                 // 部分投出也算已交付：材料已经进去，重投就是复制。
                 continue;
             }

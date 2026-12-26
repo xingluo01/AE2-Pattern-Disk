@@ -215,7 +215,7 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
             return false;
         }
         if (!settings.boostEnabled()) {
-            return hostServices.deliver(details, inputs, ProviderPushTargets.declaredInputs(details), false);
+            return hostServices.deliver(details, inputs, false);
         }
 
         // 没设份数上限（isDue 恒 false）时这一段完全跳过：落地交给下面的停手判据，
@@ -338,8 +338,8 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
     @Override
     public void updatePatterns() {
         super.updatePatterns();
-        // 样板集合变了，阻挡档的全量输入缓存与抽取白名单都得重建。
-        pushTargets.invalidatePatternInputs();
+        // 样板集合变了：阻挡档的全量输入缓存、样板身份映射与抽取白名单都得重建。
+        pushTargets.onPatternsChanged(getAvailablePatterns());
         extraction.invalidateOutputs();
         pending.dropOrphanBatches();
     }
@@ -399,6 +399,8 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
         // 合并中的材料已经由 addDrops 掉出去了，这里只清账，避免拆机后再被 flush 一遍。
         pending.clearBatches();
         updatePatterns();
+        // 拆机/重置：目标归属是运行时状态，不跟着残留到下一次使用。
+        pushTargets.resetTargetMemory();
     }
 
     // ---- 内存卡：本模组自己的设置 ------------------------------------------
@@ -424,9 +426,9 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
         }
         settings.readCustomTag(tag);
         readExtraSettings(tag);
-        // 与读档同一条对齐：AE2 那边的开关得跟着本模组的三档走。
-        getConfigManager().putSetting(Settings.BLOCKING_MODE,
-                settings.blockingMode() == ProviderBlockingMode.ALL ? YesNo.YES : YesNo.NO);
+        // 与读档同一条对齐：AE2 那边的开关得跟着本模组的三档走；目标归属是运行时状态，换档后重新开始。
+        syncAe2BlockingSwitch();
+        pushTargets.resetTargetMemory();
         saveChanges();
     }
 
@@ -445,15 +447,17 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
     }
 
     /**
-     * 切换阻挡档位。{@link ProviderBlockingMode#ALL} 交回父类，其余两档在父类眼里都是「关」——
-     * 智能阻挡的判据在本类，父类只要不插手。
+     * 切换阻挡档位。{@link ProviderBlockingMode#ALL} 交回父类；{@link ProviderBlockingMode#SMART} 也把 AE2 的
+     * 阻挡开关置为 YES（与闪电科技的同样板模式同构，第三方读那个设置时口径一致），实际判据由本类的归属记忆
+     * 接管，父类原生阻挡不会被执行。
      */
     public void setBlockingMode(@Nullable ProviderBlockingMode mode) {
         if (!settings.setBlockingMode(mode)) {
             return;
         }
-        getConfigManager().putSetting(Settings.BLOCKING_MODE,
-                mode == ProviderBlockingMode.ALL ? YesNo.YES : YesNo.NO);
+        syncAe2BlockingSwitch();
+        // 换档（尤其离开 SMART）后旧归属可能已经成为误导，清空重新开始。
+        pushTargets.resetTargetMemory();
         saveChanges();
     }
 
@@ -568,10 +572,17 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
         // 退避进度是运行时状态，不落盘：快速档的初始间隔永远是 1 tick（读档后从最快档重新开始）。
         extraction.resetPacingOnLoad();
         // 读档后把 AE2 的设置对齐一次：内存卡/旧存档里那个开关可能与本模组的三档不一致。
-        getConfigManager().putSetting(Settings.BLOCKING_MODE,
-                settings.blockingMode() == ProviderBlockingMode.ALL ? YesNo.YES : YesNo.NO);
+        syncAe2BlockingSwitch();
+        // 目标归属是运行时状态，不落盘：读档后重新开始记录。
+        pushTargets.resetTargetMemory();
         pending.readPendingBatches(tag);
         pending.readPendingReturns(tag, registries);
+    }
+
+    /** 把 AE2 的阻挡开关同步成本模组三档对应的值：ALL 与 SMART 都是「开」，DEFAULT 是「关」。 */
+    private void syncAe2BlockingSwitch() {
+        getConfigManager().putSetting(Settings.BLOCKING_MODE,
+                settings.blockingMode() == ProviderBlockingMode.DEFAULT ? YesNo.NO : YesNo.YES);
     }
 
     /** 拆机时把合并中的物品掉出去，与父类处理发送队列同口径。 */
@@ -648,9 +659,8 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
         }
 
         @Override
-        public boolean deliver(IPatternDetails details, KeyCounter[] inputs, Set<AEKey> ownInputs,
-                boolean inventoryOnly) {
-            return pushTargets.deliver(details, inputs, ownInputs, inventoryOnly);
+        public boolean deliver(IPatternDetails details, KeyCounter[] inputs, boolean inventoryOnly) {
+            return pushTargets.deliver(details, inputs, inventoryOnly);
         }
 
         @Override

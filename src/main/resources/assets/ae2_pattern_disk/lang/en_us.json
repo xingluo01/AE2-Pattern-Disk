@@ -153,7 +153,7 @@
   "gui.ae2_pattern_disk.provider.blocking": "Blocking Mode",
   "gui.ae2_pattern_disk.provider.blocking.all": "Do not push crafting ingredients if inventory contains a pattern input.",
   "gui.ae2_pattern_disk.provider.blocking.default": "Ignore the contents of the target inventory.",
-  "gui.ae2_pattern_disk.provider.blocking.smart": "Do not push crafting ingredients if inventory contains anything other than a pattern input.",
+  "gui.ae2_pattern_disk.provider.blocking.smart": "A target only accepts the same pattern until its inputs are cleared; empty targets accept the first pattern.",
   "gui.ae2_pattern_disk.provider.extraction": "Output Extraction",
   "gui.ae2_pattern_disk.provider.extraction.off": "Do not extract outputs from the target.",
   "gui.ae2_pattern_disk.provider.extraction.normal": "Extract outputs from the target every 20 ticks.",

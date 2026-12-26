@@ -1,19 +1,18 @@
 package io.github.lounode.ae2pattern.common.logic;
 
-import java.util.Set;
-
-import appeng.api.stacks.AEKey;
-import appeng.api.stacks.KeyCounter;
-
 /**
- * 阻挡判据的纯运算部分：把「目标里有什么」与「本样板要什么」两组 key 放在一起比较。
+ * 智能阻挡的判定规则：目标归属 + 原版「目标是否含有已装样板输入」的组合。
  *
- * <p>AE2 的 {@code PatternProviderTarget} 只提供「目标是否含有给定集合中的任一项」（{@code containsPatternInput}），
- * 表达不了「目标里有没有集合之外的项」。智能阻挡需要的正是后者，所以本类按目标内容快照与样板输入集合做补集
- * 判断，不依赖那层接口。</p>
+ * <p>「智能阻挡」不再是「目标里所有东西都必须属于本样板」的补集判据。现在的口径是：</p>
+ * <ul>
+ *   <li>目标上一次成功收下的就是当前样板 → 放行，同配方可以继续堆（并行与速度升级要靠它）；</li>
+ *   <li>目标尚未归属当前样板，且目标里已有任一已装样板的输入 → 换一个目标（原版阻挡的判据）；</li>
+ *   <li>目标尚未归属当前样板，但目标里没有任何样板输入（空、或只有产物/升级卡等）→ 放行，先到先得。</li>
+ * </ul>
  *
- * <p>比较一律用 {@link AEKey#dropSecondary()}：与 AE2 自己的阻挡判据同口径，工具的磨损程度、流体的附属标签
- * 不参与比较，否则同一配方换一把磨损过的工具就会被当成「相异原料」。</p>
+ * <p>这样目标里的升级卡、产物、内部缓冲不参与判定，不会把机器锁死；重叠配方的区分由「目标归谁」的记忆完成。
+ * 目标里是否含有样板输入的检查沿用 AE2 的 {@code containsPatternInput}（对全部已装样板的输入并集，已
+ * {@code dropSecondary}），与父类同口径。</p>
  */
 public final class ProviderBlockingRules {
 
@@ -21,25 +20,11 @@ public final class ProviderBlockingRules {
     }
 
     /**
-     * 目标内容里是否存在不属于本样板原材料的项（即「相异配方的原材料」）。
-     *
-     * @param target    目标库存的内容快照
-     * @param ownInputs 本样板声明的全部输入 key（已 dropSecondary）
-     * @return 空目标返回 false（放行）；完全由本样板原料构成也返回 false；混入任何外来项返回 true
+     * @param ownedByCurrentPattern         该目标上一次成功收下的样板是否就是当前样板
+     * @param targetContainsAnyPatternInput 目标内容里是否出现任一已装样板的输入
+     * @return 是否应当跳过这个目标
      */
-    public static boolean hasForeignInput(KeyCounter target, Set<AEKey> ownInputs) {
-        if (target == null) {
-            return false;
-        }
-        for (var entry : target) {
-            var key = entry.getKey();
-            if (key == null) {
-                continue;
-            }
-            if (!ownInputs.contains(key.dropSecondary())) {
-                return true;
-            }
-        }
-        return false;
+    public static boolean isBlocked(boolean ownedByCurrentPattern, boolean targetContainsAnyPatternInput) {
+        return !ownedByCurrentPattern && targetContainsAnyPatternInput;
     }
 }

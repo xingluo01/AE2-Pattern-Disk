@@ -150,7 +150,7 @@
   "gui.ae2_pattern_disk.provider.blocking": "Режим блокировки",
   "gui.ae2_pattern_disk.provider.blocking.all": "Не выдавать ингредиенты, если в инвентаре есть входной предмет шаблона.",
   "gui.ae2_pattern_disk.provider.blocking.default": "Игнорировать содержимое целевого инвентаря.",
-  "gui.ae2_pattern_disk.provider.blocking.smart": "Не выдавать ингредиенты, если в инвентаре есть что-либо, кроме входного предмета шаблона.",
+  "gui.ae2_pattern_disk.provider.blocking.smart": "Цель принимает только один шаблон, пока его ингредиенты не израсходованы; пустая цель принимает первый шаблон.",
   "gui.ae2_pattern_disk.provider.extraction": "Извлечение результатов",
   "gui.ae2_pattern_disk.provider.extraction.off": "Не извлекать результаты из цели.",
   "gui.ae2_pattern_disk.provider.extraction.normal": "Извлекать результаты из цели каждые 20 тиков.",
