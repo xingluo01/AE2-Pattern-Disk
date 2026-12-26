@@ -21,6 +21,7 @@ import appeng.api.stacks.GenericStack;
 import appeng.core.localization.ItemModText;
 
 import io.github.lounode.ae2pattern.AEPatternRegistries;
+import io.github.lounode.ae2pattern.client.integration.neoecoae.EcoWorkstationMarkBridge;
 import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskEncodingTermMenu;
 import io.github.lounode.ae2pattern.integration.ae2wtlib.PatternDiskWirelessEncodingTermMenu;
 import io.github.lounode.ae2pattern.integration.ae2wtlib.PatternDiskWirelessManagementTermMenu;
@@ -120,16 +121,23 @@ public class JeiDiskEncodeRecipeHandler implements IUniversalRecipeTransferHandl
         // doTransfer == false is JEI asking whether the transfer would work; the answer here is "yes" as long
         // as the checks above passed, so the button stays enabled.
         if (doTransfer) {
+            var inputs = collectInputs(recipeSlots);
+            var outputs = collectOutputs(recipeSlots);
             if (craftingRecipe) {
                 // The crafting path rebuilds the grid from the recipe itself, so the slot view is unused.
                 DiskEncodingHelper.encodeCraftingRecipe(menu, holder, List.of(), stack -> true);
             } else {
-                DiskEncodingHelper.encodeProcessingRecipe(menu, collectInputs(recipeSlots), collectOutputs(recipeSlots));
+                DiskEncodingHelper.encodeProcessingRecipe(menu, inputs, outputs);
             }
 
             // 与 EMI 侧同一顺序：编码会先 setMode，手动换模式会丢弃旧类别，所以类别最后写。
             var category = JeiTransferCategory.take();
             var categoryId = category == null ? null : category.toString();
+            // 先看标识符型催化剂（AE 压印模板 / 神秘学五芒星阵 / 科能工程模具），再套 ECO 前缀。
+            categoryId = CatalystMarkBridge.resolveMark(categoryId, recipeBase, recipe, null, inputs);
+            // ECO 大型集成工作站只注册了一个类别，升级卡区分不出：按配置优先级选唯一一个模块，换成前缀标记。
+            categoryId = EcoWorkstationMarkBridge.resolveMark(
+                    categoryId, recipeBase, null, null, player.level());
             menu.setPendingRecipeCategory(categoryId);
             // 记一笔「导入过」并留下这次导入的类别：搜索栏只认这个入口填自己（见 noteCategoryImported）。
             menu.noteCategoryImported(categoryId);

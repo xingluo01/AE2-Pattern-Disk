@@ -16,6 +16,7 @@ import appeng.core.localization.ItemModText;
 import appeng.integration.modules.emi.EmiStackHelper;
 import appeng.menu.me.common.GridInventoryEntry;
 
+import io.github.lounode.ae2pattern.client.integration.neoecoae.EcoWorkstationMarkBridge;
 import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskEncodingTermMenu;
 
 /**
@@ -72,6 +73,7 @@ public class DiskEncodePatternHandler extends AbstractDiskRecipeHandler<PatternD
         // 探问阶段（doTransfer == false）不改任何状态，只回答「能不能转移」。
 
         if (doTransfer) {
+            var recipeInputs = EmiStackHelper.ofInputs(emiRecipe);
             if (craftingRecipe && recipeId != null) {
                 DiskEncodingHelper.encodeCraftingRecipe(menu,
                         new RecipeHolder<>(recipeId, recipe),
@@ -79,14 +81,20 @@ public class DiskEncodePatternHandler extends AbstractDiskRecipeHandler<PatternD
                         stack -> true);
             } else {
                 DiskEncodingHelper.encodeProcessingRecipe(menu,
-                        EmiStackHelper.ofInputs(emiRecipe),
+                        recipeInputs,
                         EmiStackHelper.ofOutputs(emiRecipe));
             }
 
             // 记下这份配方来自哪个类别：磁盘标记要写的就是它，而它只在客户端可见。必须放在编码之后
             // ——编码会先 setMode，而手动换模式时会丢弃旧的类别，先设的会被那一下清掉。
+            // 先看标识符型催化剂（AE 压印模板 / 神秘学五芒星阵 / 科能工程模具），再套 ECO 前缀。
             var category = emiRecipe.getCategory();
             var categoryId = category == null ? null : category.getId().toString();
+            categoryId = CatalystMarkBridge.resolveMark(
+                    categoryId, null, recipe, emiRecipe, recipeInputs);
+            // ECO 大型集成工作站只注册了一个类别，升级卡区分不出：按配置优先级选唯一一个模块，换成前缀标记。
+            categoryId = EcoWorkstationMarkBridge.resolveMark(
+                    categoryId, null, emiRecipe, emiRecipe.getId(), menu.getPlayer().level());
             menu.setPendingRecipeCategory(categoryId);
             // 记一笔「导入过」并留下这次导入的类别：搜索栏只认这个入口填自己（见 noteCategoryImported）。
             menu.noteCategoryImported(categoryId);

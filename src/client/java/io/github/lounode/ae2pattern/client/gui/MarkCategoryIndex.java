@@ -11,7 +11,10 @@ import net.minecraft.resources.ResourceLocation;
 
 import net.neoforged.fml.ModList;
 
+import io.github.lounode.ae2pattern.client.integration.EmiMarkNames;
+import io.github.lounode.ae2pattern.client.integration.JeiMarkNames;
 import io.github.lounode.ae2pattern.common.menu.pattern.DiskMarkRules;
+import io.github.lounode.ae2pattern.common.menu.pattern.EcoWorkstationMarks;
 
 /**
  * 标记 → 配方类别原始 id 的**隐藏对照表**。
@@ -74,6 +77,13 @@ public final class MarkCategoryIndex {
             return Optional.empty();
         }
         var title = mark.substring(1);
+        // ECO 大型集成工作站的前缀标记（#<模块短名>-<类别标题>，如「#水晶科技-大型集成工作站」）先明确
+        // 归到大型工作站类别：按标题子串找会同时命中短名「集成工作站」（单方块那台机器）的类别，
+        // 图标与催化剂就取错了。
+        var prefixedCategory = EcoWorkstationMarks.prefixedCategoryOf(mark, ecoWorkstationTitle());
+        if (prefixedCategory != null) {
+            return Optional.of(prefixedCategory);
+        }
         if (ModList.get().isLoaded("emi")) {
             var fromEmi = EmiCatalysts.categoryByTitle(title);
             if (fromEmi != null) {
@@ -87,6 +97,35 @@ public final class MarkCategoryIndex {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * ECO 大型集成工作站类别的本地化标题（前缀标记的后半段）；ECO 不在场时为 {@code null}。
+     * 优先用配方查看器里真实的类别标题（与导入时拼前缀用的同一份文本），查看器都没起来时退回 ECO 自己的类别翻译键。
+     */
+    @Nullable
+    private static String ecoWorkstationTitle() {
+        if (!ModList.get().isLoaded("neoecoae")) {
+            return null;
+        }
+        var categoryId = EcoWorkstationMarks.LARGE_WORKSTATION_CATEGORY_ID;
+        try {
+            if (ModList.get().isLoaded("emi")) {
+                var fromEmi = EmiMarkNames.find(categoryId);
+                if (fromEmi != null && !fromEmi.getString().isEmpty()) {
+                    return fromEmi.getString();
+                }
+            }
+            if (ModList.get().isLoaded("jei")) {
+                var fromJei = JeiMarkNames.find(categoryId);
+                if (fromJei != null && !fromJei.getString().isEmpty()) {
+                    return fromJei.getString();
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // 配方查看器还没起来：退回下面的翻译键。
+        }
+        return Component.translatable("category.neoecoae.large_integrated_working_station").getString();
     }
 
     /**

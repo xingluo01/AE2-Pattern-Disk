@@ -7,11 +7,11 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 /**
  * 模组配置。
  *
- * <p>三项里前两项是纯客户端视图设置：附加排序的层级词表，以及附加排序最后那层数值序的名字门槛。它们只影响
- * 客户端怎么给自己的物品网格排序，不改变任何服务端行为，所以按 {@code CLIENT} 类型注册——服务端不加载
- * 这份文件，也不会随网络同步（每个玩家的排序偏好本来就该各管各的）。</p>
+ * <p>三项是纯客户端视图设置：附加排序的层级词表、附加排序最后那层数值序的名字门槛，以及导入 ECO 大型
+ * 集成工作站配方时多个升级卡里优先选哪一个（决定磁盘标记的前缀）。它们只影响客户端，不改变任何服务端行为，
+ * 所以按 {@code CLIENT} 类型注册——服务端不加载这份文件，也不会随网络同步（每个玩家的偏好本来就该各管各的）。</p>
  *
- * <p>第三项是聊天栏消息开关：客户端自己显示的那些（预检提示，以及服务端发「键 + 参数」的包、由客户端决定
+ * <p>第四项是聊天栏消息开关：客户端自己显示的那些（预检提示，以及服务端发「键 + 参数」的包、由客户端决定
  * 显不显示的回执）。这些开关归客户端，玩家在任何服务器上都能自己关；服务端直接往聊天栏发的那些在
  * {@link AEPDCommonConfig} 里，两边的消息键一一对得上。</p>
  *
@@ -22,6 +22,7 @@ public final class AEPDConfig {
     public static final ModConfigSpec CLIENT_SPEC;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> ADDITIONAL_SORT_TIERS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> ADDITIONAL_SORT_NUMERIC_REGEX;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> ECO_WORKSTATION_MARK_PRIORITY;
 
     /** 聊天栏消息开关（客户端显示的那一半），一条一个。 */
     private static final ChatMessageSwitches MESSAGES = new ChatMessageSwitches();
@@ -55,11 +56,26 @@ public final class AEPDConfig {
      */
     private static final List<String> DEFAULT_NUMERIC_REGEX = List.of("[0-9]");
 
+    /**
+     * 默认的 ECO 大型集成工作站标记优先级：按模块 id 字典序，与 ECO 配方页上「支持模块」的展示顺序一致。
+     *
+     * <p>列表里只放需要升级卡的模块；「常规」与「其他兼容」是任意配方都能跑、不需要卡，不会出现在
+     * {@code supportedModules()} 里，也不在这里列。配成空表时全部按候选自己的顺序兜底取第一个。</p>
+     */
+    private static final List<String> DEFAULT_ECO_WORKSTATION_MARK_PRIORITY = List.of(
+            "neoecoae:advanced_ae",
+            "neoecoae:ae2cs",
+            "neoecoae:aelt",
+            "neoecoae:appgen",
+            "neoecoae:data_energistics",
+            "neoecoae:extendedae");
+
     static {
         var builder = new ModConfigSpec.Builder();
         // 配置屏上每个表（节）的标题与说明按翻译键取，而自动推导只给得出「局部名」，所以逐表显式登记一次。
         // 必须在第一句 comment 之前：push 会把当时悬着的注释当成该表的注释收走。
         ChatMessageSwitches.section(builder, "additional_sort");
+        ChatMessageSwitches.section(builder, "eco_workstation");
         ChatMessageSwitches.section(builder, "chat_messages");
         ChatMessageSwitches.section(builder, "chat_messages.cell_management_terminal");
         ChatMessageSwitches.section(builder, "chat_messages.cell_management_terminal.notice");
@@ -130,6 +146,36 @@ public final class AEPDConfig {
         builder.translation("ae2_pattern_disk.configuration.additional_sort.numeric_regex");
         ADDITIONAL_SORT_NUMERIC_REGEX = builder.defineList(
                 "additional_sort.numeric_regex", DEFAULT_NUMERIC_REGEX, () -> "",
+                element -> element instanceof String);
+
+        builder.comment(
+                "Priority order of ECO Large Integrated Working Station modules (upgrade cards) when one",
+                "recipe can be unlocked by more than one of them.",
+                "",
+                "One element per ECO module id, highest priority first. When a recipe is supported by",
+                "several modules (the recipe page shows several upgrade cards), the first module in this",
+                "list that the recipe supports is the one written to the disk mark and filled into the",
+                "search bar - exactly one prefix mark per import, never several.",
+                "",
+                "The mark is built as '<module short title>-<category title>' with ECO's own localized",
+                "texts, e.g. '水晶科技-大型集成工作站' on a Chinese client ('Crystal Sci.-Large Integrated",
+                "Working Station' on an English one), matching the prefix the automatic upload uses.",
+                "",
+                "Modules that are not listed here still map to a mark - they simply rank after every",
+                "listed module, in the order ECO reports them. An empty list therefore means 'always take",
+                "the first module ECO reports'. Recipes that need no upgrade card at all (regular recipes",
+                "and unknown-mod compatibility recipes) are not prefixed and keep the plain category id.",
+                "",
+                "Built-in module ids:",
+                "  neoecoae:advanced_ae, neoecoae:ae2cs, neoecoae:aelt, neoecoae:appgen,",
+                "  neoecoae:data_energistics, neoecoae:extendedae",
+                "Modules added by other addons use their own namespace and can be listed here too.",
+                "Malformed entries are skipped one by one; they never break the rest of the list.",
+                "",
+                "Changes take effect on the next import; no restart needed, just reload the config.");
+        builder.translation("ae2_pattern_disk.configuration.eco_workstation.mark_priority");
+        ECO_WORKSTATION_MARK_PRIORITY = builder.defineList(
+                "eco_workstation.mark_priority", DEFAULT_ECO_WORKSTATION_MARK_PRIORITY, () -> "",
                 element -> element instanceof String);
 
         builder.comment(
