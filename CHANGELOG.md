@@ -6,6 +6,18 @@
 
 本文件只留**已发布**的版本；待发的改动累积在 [CHANGELOG_UNRELEASED.md](CHANGELOG_UNRELEASED.md)，发版时整段并入。
 
+## [0.9.23] - 2026-12-26
+
+### 新增
+
+- 新增**NEO ECO 大型集成工作站配方标记前缀**，按升级卡模块区分，优先级可在配置文件中调整
+- 新增**配方催化剂标记前缀**，支持 AE2 压印模板、神秘学仪式五芒星阵与科能工程模具
+
+### English
+
+- Added **NEO ECO large integrated workstation recipe mark prefixes**, chosen by upgrade module with configurable priority
+- Added **catalyst mark prefixes** for AE2 inscriber presses, Occultism rituals and Kenergy Engineering moulds
+
 ## [0.9.22] - 2026-12-26
 
 ### 改进
