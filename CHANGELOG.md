@@ -6,6 +6,43 @@
 
 本文件只留**已发布**的版本；待发的改动累积在 [CHANGELOG_UNRELEASED.md](CHANGELOG_UNRELEASED.md)，发版时整段并入。
 
+## [0.9.24] - 2026-12-29
+
+### 支持
+
+- 支持**闪电科技 3.0.0** 的真空卡与配置面板，过载样板磁盘供应器可安装真空卡
+- 支持**封包样板磁盘供应器**（含无线版）安装 Applied Flux 的感应卡
+- 支持**过载样板磁盘供应器**安装 AE2 Utility 的红石发信卡
+- 支持**普通/标记式样板磁盘供应器**安装 ExtendedAE Plus 的频道卡与虚拟合成卡
+- 支持**自装配样板磁盘供应器**安装 AE2 Crystal Science 的晶体催生卡
+
+### 改进
+
+- 改进**供应器左侧工具栏**：顺序对齐样板磁盘供应器，闪电科技按钮收进「额外配置」展开面板
+- 改进**供应器升级槽数量**：按可用升级卡匹配，普通/标记式 3 格、过载 3 格、封包（含无线）1 格
+- 改进**供应器升级卡登记顺序**：所有供应器使用同一套顺序
+- 改进**总览面板子按钮提示**：第二行起恢复 AE2 的灰色说明样式
+- 改进**谐振样板磁盘供应器的左侧工具栏**：按钮顺序对齐 ME 样板磁盘供应器
+- 改进**过载样板磁盘供应器的真空卡**：改用公共升级槽，仅安装真空卡时显示按钮
+
+### 修复
+
+- 修复安装**闪电科技 3.0.0-pre-alpha.1** 时本模组被依赖版本区间拒载的问题
+
+### English
+
+- Supported the **Vacuum Card** and panel on the overloaded pattern disk provider in Lightning Tech 3.0.0
+- Supported the **Applied Flux Induction Card** on both packaged pattern disk providers
+- Supported the **AE2 Utility Redstone Signal Card** on the overloaded pattern disk provider
+- Supported **ExtendedAE Plus channel and virtual crafting cards** on the standard and marked pattern disk providers
+- Supported the **AE2 Crystal Science crystal growth card** on the self-assembling pattern disk provider
+- Improved the **provider left toolbar**: matches the pattern disk provider and folds Lightning Tech buttons into Extra Configuration
+- Improved **provider upgrade slot counts**: standard/marked have 3, overloaded 3, packaged variants 1
+- Improved **provider upgrade card registration order**: all providers use one shared order
+- Improved **overview panel sub-button tooltips**: secondary lines use AE2's gray description style again
+- Improved the **resonating pattern disk provider's left toolbar**: matches the ME pattern disk provider button order
+- Improved the **vacuum card on the overloaded pattern disk provider**: shares the common slot and only shows its button when installed
+
 ## [0.9.23] - 2026-12-26
 
 ### 新增
