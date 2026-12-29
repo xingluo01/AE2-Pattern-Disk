@@ -42,7 +42,9 @@ import io.github.lounode.ae2pattern.integration.ae2lt.OverloadPatterns;
 import io.github.lounode.ae2pattern.integration.ae2lt.batch.ThunderboltBatchIntegration;
 import io.github.lounode.ae2pattern.integration.ae2lt.batch.ThunderboltBatchSoftDep;
 import io.github.lounode.ae2pattern.integration.advancedae.AdvancedPatternEncoder;
+import io.github.lounode.ae2pattern.integration.ae2utility.Ae2UtilityRedstoneCard;
 import io.github.lounode.ae2pattern.integration.appflux.AppFluxInductionCard;
+import io.github.lounode.ae2pattern.integration.extendedae_plus.ExtendedAEPlusUpgradeCards;
 import io.github.lounode.ae2pattern.integration.rechiseledae.ChiselingPatternEncoder;
 
 /**
@@ -450,30 +452,57 @@ public class AE2PatternDisk {
                     AEPatternRegistries.ITEM_CELL_MANAGEMENT_TERMINAL.get(), 1);
         }
 
-        // 自装配样板磁盘供应器：速度卡按 AE2 的规矩上；陨石超频卡是 AE2 Crystal Science 的升级件，得由本模组
-        // 把它挂到自己的方块上（那张卡不知道这台设备），取卡细节在 AecsSoftDep 里。
+        // 供应器升级卡统一登记顺序（同一台设备的卡在“可用升级”提示里也按这个顺序出现）：
+        // 感应卡 → 真空卡 → 红石发信卡 → 频道卡 → 虚拟合成卡 → 晶体催生卡 → 速度卡 → 陨石超频卡。
+        //
+        // 普通/标记式样板磁盘供应器：Applied Flux 的感应卡 + ExtendedAE Plus 的频道卡与虚拟合成卡。
+        // AppFlux 只给 AE2 自己的供应器与接口登记过感应卡，ExtendedAE Plus 也只登记了 AE2 原版供应器，
+        // 本模组的方块与面板两形态都得各登记一次——否则升级槽摆在那儿却一张卡也放不进去。
+        var standardProviderItems = new net.minecraft.world.level.ItemLike[] {
+                AEPatternRegistries.ITEM_PROVIDER.get(),
+                AEPatternRegistries.ITEM_CABLE_PATTERN_DISK_PROVIDER.get(),
+                AEPatternRegistries.ITEM_MARKED_PROVIDER.get(),
+                AEPatternRegistries.ITEM_CABLE_MARKED_PROVIDER.get(),
+        };
+
+        // 自装配样板磁盘供应器：速度卡按 AE2 的规矩上；陨石超频卡与晶体催生卡由 AECS 提供物品，得由本模组
+        // 自己挂到方块上（那两张卡不知道这台设备）。晶体催生卡与 AECS 原生陨石供应器对齐；面板形态共用
+        // 方块物品的升级库存，无需另登记。
         if (MeteoritePatternProviderRegistrations.isRegistered()) {
             var meteoriteProvider = MeteoritePatternProviderRegistrations.BLOCK.get();
+            AecsSoftDep.registerCrystalGrowthCard(meteoriteProvider, 1);
             if (speedCard != null) {
                 appeng.api.upgrades.Upgrades.add(speedCard, meteoriteProvider, 4);
             }
             AecsSoftDep.registerOverloadCard(meteoriteProvider, 4);
-            // 面板形态不用另外登记：共享的那份逻辑建升级库存时传的是上面这个方块物品（
-            // SelfAssemblingPatternDiskProviderLogic 里的 forMachine），卡的上下限就按它算，两形态同为 4 张。
         }
 
-        // Applied Flux 的感应卡：它自己只给 AE2 的供应器与接口登记过，所以本模组的供应器两种形态得各登记
-        // 一次——否则 AppFlux 挂上来的那一格升级库存摆在那儿，却一张卡也放不进去。细节见 AppFluxInductionCard。
-        AppFluxInductionCard.register(AEPatternRegistries.ITEM_PROVIDER.get(),
-                AEPatternRegistries.ITEM_CABLE_PATTERN_DISK_PROVIDER.get(),
-                AEPatternRegistries.ITEM_MARKED_PROVIDER.get(),
-                AEPatternRegistries.ITEM_CABLE_MARKED_PROVIDER.get());
+        // 谐振样板磁盘供应器吃晶体催生卡：库存用的是 AECS 谐振供应器自己的那一格（按 AECS 方块物品
+        // 建库存），AECS 已给它登记了晶体催生卡，这里不再重复登记。
 
-        // 过载样板磁盘供应器同样缺这一句：它继承 AE2 的供应器逻辑，AppFlux 那一格本来就挂得上来，
-        // 只是没人给它登记过卡上限。机器的身份用它的终端图标物品，与 AppFlux 建库存时取的是同一个。
+        // 普通/标记式：感应卡 → 频道卡 → 虚拟合成卡。
+        AppFluxInductionCard.register(standardProviderItems);
+        ExtendedAEPlusUpgradeCards.register(standardProviderItems);
+
         if (net.neoforged.fml.ModList.get().isLoaded("ae2lt")) {
-            AppFluxInductionCard.register(io.github.lounode.ae2pattern.integration.ae2lt.overloaded
-                    .OverloadedPatternDiskProviderRegistrations.ITEM.get());
+            // 过载样板磁盘供应器：感应卡 → 真空卡 → 红石发信卡。
+            var overloadedItem = io.github.lounode.ae2pattern.integration.ae2lt.overloaded
+                    .OverloadedPatternDiskProviderRegistrations.ITEM.get();
+            AppFluxInductionCard.register(overloadedItem);
+            // 真空卡不占独立卡槽：登记进升级表后装进公共卡槽（兼容层负责让上游真空逻辑认它）。
+            io.github.lounode.ae2pattern.integration.ae2lt.overloaded.OverloadedVacuumCompat
+                    .registerVacuumCard(overloadedItem);
+            // AE2 Utility 的红石发信卡也走公共升级槽；卡逻辑自己扫描逻辑的升级库存。
+            Ae2UtilityRedstoneCard.register(overloadedItem);
+
+            if (net.neoforged.fml.ModList.get().isLoaded("ae2ltpp")) {
+                // 两台封包样板磁盘供应器：只收 Applied Flux 感应卡。
+                AppFluxInductionCard.register(
+                        io.github.lounode.ae2pattern.integration.ae2lt.packaged
+                                .PackagedPatternDiskProviderRegistrations.ITEM.get(),
+                        io.github.lounode.ae2pattern.integration.ae2lt.packaged
+                                .PackagedPatternDiskProviderRegistrations.ITEM_WIRELESS.get());
+            }
         }
 
         // AdvancedAE 的高级样板编码器：装上它，编码终端才多出高级编码模式。面板版走 AE2 的升级表，

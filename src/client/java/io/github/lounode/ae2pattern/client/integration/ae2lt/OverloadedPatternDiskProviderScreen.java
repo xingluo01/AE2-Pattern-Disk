@@ -2,6 +2,7 @@ package io.github.lounode.ae2pattern.client.integration.ae2lt;
 
 import java.util.List;
 
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
@@ -19,10 +20,12 @@ import com.moakiee.ae2lt.client.widgets.TextureToggleButton;
 
 import io.github.lounode.ae2pattern.client.gui.StatesIconButton;
 import io.github.lounode.ae2pattern.integration.ae2lt.overloaded.OverloadedPatternDiskProviderMenu;
+import io.github.lounode.ae2pattern.integration.ae2lt.overloaded.OverloadedVacuumCompat;
 
 /**
- * 过载样板磁盘供应器的屏幕：布局与样板磁盘供应器相同，左侧工具栏换成闪电科技过载供应器那套
- * （三态阻挡、频率绑定、自动返回、模式、自适应批量）。输入过滤在高级设置子页里。
+ * 过载样板磁盘供应器的屏幕：布局与样板磁盘供应器相同。左侧工具栏按样板磁盘供应器的次序，
+ * 只留三态阻挡与「额外配置」按钮在最前，闪电科技其余按钮都收进「额外配置」展开面板。
+ * 输入过滤在高级设置子页里。
  *
  * <p>tooltip 统一两行：第一行标题，第二行当前状态或简要描述。</p>
  */
@@ -43,9 +46,12 @@ public class OverloadedPatternDiskProviderScreen
             .src(226, 224, 18, 20);
 
     private final StatesIconButton blockingModeButton;
+    private final Button vacuumButton;
+    private final TextureToggleButton frequencyButton;
     private final TextureToggleButton autoReturnButton;
     private final TextureToggleButton modeButton;
     private final TextureToggleButton adaptiveBatchButton;
+    private final ActionButton advancedSettingsButton;
 
     public OverloadedPatternDiskProviderScreen(
             OverloadedPatternDiskProviderMenu menu, Inventory playerInventory, Component title) {
@@ -60,6 +66,12 @@ public class OverloadedPatternDiskProviderScreen
                 },
                 btn -> menu.clientCycleBlockingMode());
         this.blockingModeButton.setBackground(BUTTON_BG_NORMAL, BUTTON_BG_HOVER);
+
+        this.vacuumButton = OverloadedVacuumCompat.isSupported()
+                ? OverloadedVacuumClient.createVacuumButton(menu)
+                : null;
+
+        this.frequencyButton = FrequencyBindingClient.createToolbarButton(this.menu);
 
         this.autoReturnButton = new TextureToggleButton(
                 TextureToggleButton.ButtonType.AUTO_RETURN,
@@ -80,28 +92,37 @@ public class OverloadedPatternDiskProviderScreen
         this.adaptiveBatchButton.setTooltipOn(tooltip("adaptive_batch", "adaptive_batch.on"));
         this.adaptiveBatchButton.setTooltipOff(tooltip("adaptive_batch", "adaptive_batch.off"));
 
+        this.advancedSettingsButton = new ActionButton(ActionItems.COG,
+                () -> switchToScreen(new OverloadedPatternDiskProviderAdvancedScreen(this)));
+        this.advancedSettingsButton.setMessage(Component.translatable("ae2lt.gui.provider_advanced.title"));
+
         addLightningToolbar();
     }
 
     @Override
     protected void addLightningToolbar() {
         addToLeftToolbar(this.blockingModeButton);
+        addToLeftToolbar(getLightningOverviewButton());
 
-        addToLeftToolbar(FrequencyBindingClient.createToolbarButton(this.menu));
+        // 子按钮顺序对齐上游过载样板供应器的额外按钮顺序（分页按钮本体不适用于磁盘供应器）。
+        if (this.vacuumButton != null) {
+            addOverviewSubButton(this.vacuumButton);
+        }
+        addOverviewSubButton(this.frequencyButton);
+        addOverviewSubButton(this.autoReturnButton);
+        addOverviewSubButton(this.modeButton);
+        addOverviewSubButton(this.adaptiveBatchButton);
+        addOverviewSubButton(this.advancedSettingsButton);
 
-        addToLeftToolbar(this.autoReturnButton);
-        addToLeftToolbar(this.modeButton);
-        addToLeftToolbar(this.adaptiveBatchButton);
-
-        var advancedSettingsButton = new ActionButton(ActionItems.COG,
-                () -> switchToScreen(new OverloadedPatternDiskProviderAdvancedScreen(this)));
-        advancedSettingsButton.setMessage(Component.translatable("ae2lt.gui.provider_advanced.title"));
-        addToLeftToolbar(advancedSettingsButton);
+        addCommonToolbarButtons();
     }
 
     @Override
     protected void updateBeforeRender() {
         super.updateBeforeRender();
+        if (this.vacuumButton != null) {
+            this.vacuumButton.visible = this.menu.hasVacuumCard();
+        }
         this.blockingModeButton.setTooltip(List.of(
                 tooltipTitle("blocking"),
                 Component.translatable(switch (this.menu.blockingMode) {

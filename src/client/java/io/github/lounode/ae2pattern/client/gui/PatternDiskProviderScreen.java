@@ -14,7 +14,6 @@ import guideme.PageAnchor;
 import appeng.api.config.LockCraftingMode;
 import appeng.api.config.Settings;
 import appeng.api.config.YesNo;
-import appeng.api.upgrades.IUpgradeableObject;
 import appeng.api.upgrades.Upgrades;
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.Icon;
@@ -38,6 +37,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import io.github.lounode.ae2pattern.common.logic.ProviderBlockingMode;
 import io.github.lounode.ae2pattern.common.logic.ProviderExtractionMode;
+import io.github.lounode.ae2pattern.common.logic.ProviderUpgrades;
 import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskProviderMenu;
 
 import java.util.ArrayList;
@@ -198,9 +198,10 @@ public class PatternDiskProviderScreen<T extends PatternDiskProviderMenu> extend
      */
     private List<Component> getCompatibleUpgrades() {
         var lines = new ArrayList<Component>();
-        if (menu.getProvider() instanceof IUpgradeableObject upgradeable) {
+        var upgrades = ProviderUpgrades.upgradesOf(menu.getProvider());
+        if (upgrades != null) {
             lines.add(GuiText.CompatibleUpgrades.text());
-            lines.addAll(Upgrades.getTooltipLinesForMachine(upgradeable.getUpgrades().getUpgradableItem()));
+            lines.addAll(Upgrades.getTooltipLinesForMachine(upgrades.getUpgradableItem()));
         }
         return lines;
     }

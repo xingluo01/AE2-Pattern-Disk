@@ -164,6 +164,7 @@
   "gui.ae2_pattern_disk.provider.extraction.normal": "Extract outputs from the target every 20 ticks.",
   "gui.ae2_pattern_disk.provider.extraction.fast": "Extract outputs from the target every tick, backing off after misses.",
   "gui.ae2_pattern_disk.provider_disks": "Pattern Disks",
+  "gui.ae2_pattern_disk.lightning.overview": "Extra Configuration",
   "gui.ae2_pattern_disk.overloaded_pattern_disk_provider": "Overloaded ME Pattern Disk Provider",
   "gui.ae2_pattern_disk.packaged_pattern_disk_provider": "Packaged ME Pattern Disk Provider",
   "gui.ae2_pattern_disk.wireless_packaged_pattern_disk_provider": "Wireless Packaged ME Pattern Disk Provider",

@@ -28,7 +28,7 @@ import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
 import io.github.lounode.ae2pattern.common.logic.PatternDiskProviderLogic;
 import io.github.lounode.ae2pattern.common.logic.ProviderBlockingMode;
 import io.github.lounode.ae2pattern.common.logic.ProviderExtractionMode;
-import io.github.lounode.ae2pattern.integration.appflux.AppFluxInductionCard;
+import io.github.lounode.ae2pattern.common.logic.ProviderUpgrades;
 import io.github.lounode.ae2pattern.AEPatternRegistries;
 
 /**
@@ -100,9 +100,9 @@ public class PatternDiskProviderMenu extends AEBaseMenu {
             this.addSlot(new AppEngSlot(returnInv, i), SlotSemantics.STORAGE);
         }
 
-        // Applied Flux 的感应卡槽（软依赖）：它给 AE2 的供应器逻辑挂了一格升级库存、并把宿主接口扩成
-        // IUpgradeableObject，这里把那格显示出来。取不到就没有这一格，供应器与从前一模一样。
-        this.setupUpgradesOnce(AppFluxInductionCard.upgradesOf(host));
+        // 公共升级槽：供应器逻辑按自身可用升级卡种数建好库存（普通/标记式含感应卡、
+// ExtendedAE Plus 频道卡与虚拟合成卡），这里把整份库存摆出来；一份都没有时不显示升级槽。
+        this.setupUpgradesOnce(ProviderUpgrades.upgradesOf(host));
 
         this.createPlayerInventorySlots(playerInv);
 
@@ -161,7 +161,7 @@ public class PatternDiskProviderMenu extends AEBaseMenu {
      * 加一格升级槽，但已经加过同一个库存就不再加第二次。
      *
      * <p>单看父类这一处用不上它；用得上的是子类：自装配（陨石）版的宿主自己也实现 {@code getUpgrades()}
-     * （转发 AECS 的升级库存），而 {@link AppFluxInductionCard#upgradesOf} 是反射调的同一方法——两边拿到
+     * （转发 AECS 的升级库存），而 {@link ProviderUpgrades#upgradesOf} 会从逻辑拿到同一库存——两边拿到
      * 的是同一个库存，各加一次就会在屏幕上摆出两个指向同一格、内容同步的双胞胎槽。</p>
      */
     protected final void setupUpgradesOnce(@Nullable IUpgradeInventory upgrades) {

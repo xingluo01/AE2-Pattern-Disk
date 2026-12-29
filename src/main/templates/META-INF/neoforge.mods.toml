@@ -207,6 +207,8 @@ side="BOTH"
 # 逻辑、方块与菜单。Floor 2.1.2 / 1.2.2：封包的样板栏大小从 1.2.2 起改由 host.getPatternSlotCount()
 # 提供，低于这个版本的封包无法把磁盘容量接进样板栏。装了低版本时 FML 会整包拒载，这是有意的地板，
 # 与 NEO ECO 那条同一口径。
+# 2026-12-29：上限 3.0.0 → 4.0.0。FML 的版本区间把 3.0.0-pre-alpha.1 判在 [2.1.2,3.0.0) 之外，
+# 导致装 ae2lt 3.0.0-pre-alpha.1 + Thunderbolt 2.1.0 时启动直接崩在 ModSorter。3.0.0 线继承的方块实体/逻辑/菜单公开签名与 2.1.5 一致，故放到 4.0.0 前。
 # Thunderbolt Core is optional and now has real code on our side (integration/ae2lt/batch): the batch
 # assembler registers a BatchProviderResolver with its global adapter table, so Thunderbolt's CPU-side
 # batch dispatcher can hand the machine a whole batch in one call. AE2LT declares it as a required
@@ -223,7 +225,7 @@ side="BOTH"
 [[dependencies.${mod_id}]]
 modId="ae2lt"
 type="optional"
-versionRange="[2.1.2,3.0.0)"
+versionRange="[2.1.2,4.0.0)"
 ordering="AFTER"
 side="BOTH"
 

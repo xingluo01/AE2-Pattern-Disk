@@ -52,6 +52,12 @@ public class OverloadedPatternDiskProviderMenu extends PatternDiskProviderMenu i
     public int wirelessSpeedMode;
     @GuiSync(22008)
     public int machineAdaptationEnabled = 1;
+    /** 闪电科技 3.0.0 真空卡面板状态；旧版没有真空卡，保持 -1 不显示入口。 */
+    @GuiSync(22009)
+    public long vacuumState = -1;
+    /** 3.0.0+ 公共升级槽里是否装着真空卡：决定工具栏的真空卡子按钮是否显示。 */
+    @GuiSync(22010)
+    public int vacuumCardInstalled;
 
     private final OverloadedPatternDiskProviderBlockEntity host;
 
@@ -61,6 +67,9 @@ public class OverloadedPatternDiskProviderMenu extends PatternDiskProviderMenu i
             throw new IllegalArgumentException("Overloaded disk provider menu opened for " + host);
         }
         this.host = overloadedHost;
+        if (OverloadedVacuumCompat.isSupported()) {
+            registerClientAction("vacuum", Integer.class, this::vacuum);
+        }
 
         registerClientAction("toggleMode", this::toggleMode);
         registerClientAction("toggleAutoReturn", this::toggleAutoReturn);
@@ -85,8 +94,27 @@ public class OverloadedPatternDiskProviderMenu extends PatternDiskProviderMenu i
             wirelessDispatchMode = host.getWirelessDispatchMode().ordinal();
             wirelessSpeedMode = host.getWirelessSpeedMode().ordinal();
             machineAdaptationEnabled = host.isMachineAdaptationEnabled() ? 1 : 0;
+            vacuumState = OverloadedVacuumCompat.vacuumState(host);
+            vacuumCardInstalled = OverloadedVacuumCompat.vacuumCardInstalled(host) ? 1 : 0;
         }
         super.broadcastChanges();
+    }
+
+    /** 3.0.0+ 真空卡装在公共升级槽里；旧版没有这张卡，恒为 false。 */
+    public boolean hasVacuumCard() {
+        return vacuumCardInstalled != 0;
+    }
+
+    /** 真空卡面板动作（切换区域/功能/红石），服务端落到 {@code host.vacuum.action}。 */
+    public void vacuum(int action) {
+        if (isClientSide()) {
+            sendClientAction("vacuum", action);
+            return;
+        }
+        if (OverloadedVacuumCompat.applyVacuumAction(host, action)) {
+            host.saveChanges();
+            host.markForUpdate();
+        }
     }
 
     // ---- 客户端动作 ---------------------------------------------------------

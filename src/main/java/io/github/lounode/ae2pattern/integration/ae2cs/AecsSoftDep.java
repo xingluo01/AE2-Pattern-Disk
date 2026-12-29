@@ -37,12 +37,16 @@ public final class AecsSoftDep {
 
     /** 陨石超频卡：它自己的升级卡物品，这里只有一个 id。 */
     private static final ResourceLocation OVERLOAD_CARD_ID = ResourceLocation.parse("ae2cs:overload_card");
+    /** 晶体催生卡：贴在晶体催生仓旁边时提高生长值。 */
+    private static final ResourceLocation CRYSTAL_GROWTH_CARD_ID = ResourceLocation.parse("ae2cs:crystal_growth_card");
 
     private static volatile Boolean present;
 
     /** 卡片解析结果缓存。查一次注册表就够，但 tick 路径不查。 */
     private static volatile boolean overloadCardResolved;
     private static volatile Item overloadCard;
+    private static volatile boolean crystalGrowthCardResolved;
+    private static volatile Item crystalGrowthCard;
 
     private AecsSoftDep() {}
 
@@ -94,6 +98,15 @@ public final class AecsSoftDep {
         Upgrades.add(card, machine, maxCards);
     }
 
+    /** 给 {@code machine} 挂上晶体催生卡，上限 {@code maxCards} 张。模组或卡缺席时安静退场。 */
+    public static void registerCrystalGrowthCard(ItemLike machine, int maxCards) {
+        var card = crystalGrowthCard();
+        if (card == null) {
+            return;
+        }
+        Upgrades.add(card, machine, maxCards);
+    }
+
     /** 给定升级库存里装了几张超频卡；未装该模组（或物品缺失）时恒为 0。 */
     public static int installedOverloadCards(IUpgradeInventory upgrades) {
         var card = overloadCard();
@@ -118,5 +131,18 @@ public final class AecsSoftDep {
             overloadCardResolved = true;
         }
         return overloadCard;
+    }
+
+    /** 按 id 取晶体催生卡物品，取不到返回 {@code null}。 */
+    @Nullable
+    public static Item crystalGrowthCard() {
+        if (!isLoaded()) {
+            return null;
+        }
+        if (!crystalGrowthCardResolved) {
+            crystalGrowthCard = BuiltInRegistries.ITEM.get(CRYSTAL_GROWTH_CARD_ID);
+            crystalGrowthCardResolved = true;
+        }
+        return crystalGrowthCard;
     }
 }

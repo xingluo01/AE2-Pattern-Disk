@@ -26,6 +26,9 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
+import appeng.api.upgrades.IUpgradeInventory;
+import appeng.api.upgrades.IUpgradeableObject;
+import appeng.api.upgrades.UpgradeInventories;
 import appeng.helpers.patternprovider.PatternProviderLogic;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.me.helpers.MachineSource;
@@ -36,6 +39,8 @@ import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
 import io.github.lounode.ae2pattern.common.pattern.DiskSlotVersions;
 import io.github.lounode.ae2pattern.api.PatternDiskContents;
 import io.github.lounode.ae2pattern.integration.advancedae.AdvPatternSupport;
+import io.github.lounode.ae2pattern.integration.appflux.AppFluxInductionCard;
+import io.github.lounode.ae2pattern.integration.extendedae_plus.ExtendedAEPlusUpgradeCards;
 
 /**
  * A {@link PatternProviderLogic} whose available patterns are expanded from the contents of inserted
@@ -52,7 +57,8 @@ import io.github.lounode.ae2pattern.integration.advancedae.AdvPatternSupport;
  * <p>The disk inventory is supplied lazily via a {@link Supplier} so this logic may be constructed during
  * the block-entity's parent constructor before the disk inventory field is initialized.</p>
  */
-public class PatternDiskProviderLogic extends PatternProviderLogic implements PatternsFromDisks {
+public class PatternDiskProviderLogic extends PatternProviderLogic
+        implements PatternsFromDisks, IUpgradeableObject {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(PatternDiskProviderLogic.class);
 
@@ -108,6 +114,8 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
     private final ProviderPushTargets pushTargets;
     /** 协作类看到的窄接口实现：集中封装它们需要的宿主能力。 */
     private final Host hostServices;
+    /** 公共升级库存：按本设备可用升级卡种数自建（自装配设备用自己的那一份，不在此列）。 */
+    private final @Nullable ProviderUpgrades providerUpgrades;
 
     public PatternDiskProviderLogic(IManagedGridNode mainNode, PatternProviderLogicHost host,
             int diskSlots, Supplier<AppEngInternalInventory> diskInventorySupplier) {
@@ -136,7 +144,25 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
         this.pushTargets = new ProviderPushTargets(hostServices, settings);
         this.pending = new ProviderPendingBatches(hostServices);
         this.extraction = new ProviderExtraction(hostServices, settings);
+        this.providerUpgrades = usesProviderUpgradeInventory()
+                ? ProviderUpgrades.create(this, host, providerUpgradeSlotCount(), host::saveChanges)
+                : null;
         PatternsFromDisks.verifyMirrorIsReadOnly(getPatternInv(), mirror);
+    }
+
+    /** 自装配供应器自带一份四格升级库存（速度卡 + 陨石超频卡），不共用这里的按卡数库存。 */
+    protected boolean usesProviderUpgradeInventory() {
+        return true;
+    }
+
+    /** 普通/标记式供应器可用：Applied Flux 感应卡 + ExtendedAE Plus 频道卡、虚拟合成卡。 */
+    protected int providerUpgradeSlotCount() {
+        return AppFluxInductionCard.availableCardCount() + ExtendedAEPlusUpgradeCards.availableCardCount();
+    }
+
+    @Override
+    public IUpgradeInventory getUpgrades() {
+        return providerUpgrades != null ? providerUpgrades.inventory() : UpgradeInventories.empty();
     }
 
     /**
@@ -394,6 +420,9 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
         } finally {
             rebuildingMirror = false;
         }
+        if (providerUpgrades != null) {
+            providerUpgrades.clear();
+        }
         // 镜像内容不再是磁盘内容的映像，快照得作废，否则下一个非强制刷新会拿旧快照比出「没变」。
         lastDiskVersions = null;
         // 合并中的材料已经由 addDrops 掉出去了，这里只清账，避免拆机后再被 flush 一遍。
@@ -562,6 +591,9 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
         // 而「只压着退回材料、没攒批」恰恰是最常见的状态，两者必须各自独立进入存档。
         pending.writePendingReturns(tag, registries);
         settings.writeNbt(tag);
+        if (providerUpgrades != null) {
+            providerUpgrades.writeToNBT(tag, registries);
+        }
     }
 
     @Override
@@ -577,6 +609,9 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
         pushTargets.resetTargetMemory();
         pending.readPendingBatches(tag);
         pending.readPendingReturns(tag, registries);
+        if (providerUpgrades != null) {
+            providerUpgrades.readFromNBT(tag, registries);
+        }
     }
 
     /** 把 AE2 的阻挡开关同步成本模组三档对应的值：ALL 与 SMART 都是「开」，DEFAULT 是「关」。 */
@@ -590,6 +625,9 @@ public class PatternDiskProviderLogic extends PatternProviderLogic implements Pa
     public void addDrops(List<ItemStack> drops) {
         super.addDrops(drops);
         pending.addDrops(drops);
+        if (providerUpgrades != null) {
+            providerUpgrades.addDrops(drops);
+        }
     }
 
     @Override

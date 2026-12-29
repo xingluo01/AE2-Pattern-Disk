@@ -6,6 +6,8 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
@@ -13,15 +15,16 @@ import net.minecraft.world.inventory.Slot;
 
 import guideme.PageAnchor;
 
+import appeng.api.config.ActionItems;
 import appeng.api.config.LockCraftingMode;
 import appeng.api.config.Settings;
 import appeng.api.config.YesNo;
-import appeng.api.upgrades.IUpgradeableObject;
 import appeng.api.upgrades.Upgrades;
 import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.style.StyleManager;
+import appeng.client.gui.widgets.ActionButton;
 import appeng.client.gui.widgets.SettingToggleButton;
 import appeng.client.gui.widgets.ServerSettingToggleButton;
 import appeng.client.gui.widgets.ToggleButton;
@@ -36,6 +39,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import io.github.lounode.ae2pattern.client.gui.LockReasonWidget;
 import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskProviderMenu;
+import io.github.lounode.ae2pattern.common.logic.ProviderUpgrades;
 
 /**
  * 闪电科技三台供应器共用的屏幕骨架：磁盘槽、返回库存、玩家背包与前身
@@ -51,6 +55,8 @@ public abstract class LightningProviderScreen<M extends PatternDiskProviderMenu>
 
     private final SettingToggleButton<LockCraftingMode> lockCraftingModeButton;
     private final ToggleButton showInPatternAccessTerminalButton;
+    private final ActionButton lightningOverviewButton;
+    private final LightningOverviewPanel overviewPanel;
     private final LockReasonWidget lockReason;
 
     protected LightningProviderScreen(M menu, Inventory playerInventory, Component title) {
@@ -67,7 +73,6 @@ public abstract class LightningProviderScreen<M extends PatternDiskProviderMenu>
 
         this.lockCraftingModeButton = new ServerSettingToggleButton<>(Settings.LOCK_CRAFTING_MODE,
                 LockCraftingMode.NONE);
-        this.addToLeftToolbar(this.lockCraftingModeButton);
 
         this.showInPatternAccessTerminalButton = new ToggleButton(
                 appeng.client.gui.Icon.PATTERN_ACCESS_SHOW,
@@ -75,7 +80,11 @@ public abstract class LightningProviderScreen<M extends PatternDiskProviderMenu>
                 GuiText.PatternAccessTerminal.text(),
                 GuiText.PatternAccessTerminalHint.text(),
                 btn -> selectNextPatternProviderMode());
-        this.addToLeftToolbar(this.showInPatternAccessTerminalButton);
+
+        this.lightningOverviewButton = new ActionButton(ActionItems.TERMINAL_SETTINGS,
+                btn -> toggleOverviewPanel());
+        this.lightningOverviewButton.setMessage(Component.translatable("gui.ae2_pattern_disk.lightning.overview"));
+        this.overviewPanel = new LightningOverviewPanel(this.lightningOverviewButton);
 
         this.widgets.addOpenPriorityButton();
 
@@ -88,14 +97,34 @@ public abstract class LightningProviderScreen<M extends PatternDiskProviderMenu>
         }
     }
 
-    /** 子类在这里挂闪电科技的按钮。 */
+    /** 子类在这里挂闪电科技的按钮，最后调用 {@link #addCommonToolbarButtons()}。 */
     protected abstract void addLightningToolbar();
 
-    private List<Component> getCompatibleUpgrades() {
+    /** 样板磁盘供应器的左侧工具栏以此收尾：通用锁定与终端显示按钮排在设备专属按钮之后。 */
+    protected final void addCommonToolbarButtons() {
+        this.addToLeftToolbar(this.lockCraftingModeButton);
+        this.addToLeftToolbar(this.showInPatternAccessTerminalButton);
+    }
+
+    /** 「额外配置」按钮：所有闪电科技新增按钮都收进它的展开面板。 */
+    protected final ActionButton getLightningOverviewButton() {
+        return this.lightningOverviewButton;
+    }
+
+    protected final void addOverviewSubButton(Button button) {
+        this.overviewPanel.add(button);
+    }
+
+    private void toggleOverviewPanel() {
+        this.overviewPanel.toggle();
+    }
+
+    protected List<Component> getCompatibleUpgrades() {
         var lines = new ArrayList<Component>();
-        if (menu.getProvider() instanceof IUpgradeableObject upgradeable) {
+        var upgrades = ProviderUpgrades.upgradesOf(menu.getProvider());
+        if (upgrades != null) {
             lines.add(GuiText.CompatibleUpgrades.text());
-            lines.addAll(Upgrades.getTooltipLinesForMachine(upgradeable.getUpgrades().getUpgradableItem()));
+            lines.addAll(Upgrades.getTooltipLinesForMachine(upgrades.getUpgradableItem()));
         }
         return lines;
     }
@@ -118,6 +147,33 @@ public abstract class LightningProviderScreen<M extends PatternDiskProviderMenu>
         this.lockCraftingModeButton.set(this.menu.getLockCraftingMode());
         this.showInPatternAccessTerminalButton.setState(this.menu.getShowInAccessTerminal() == YesNo.YES);
         this.lockReason.setVisible(this.menu.getLockCraftingMode() != LockCraftingMode.NONE);
+    }
+
+    @Override
+    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
+        super.render(guiGraphics, mouseX, mouseY, partialTicks);
+        List<Component> tooltip = this.overviewPanel.render(guiGraphics, this.height, mouseX, mouseY, partialTicks);
+        if (tooltip != null && !tooltip.isEmpty()) {
+            this.drawTooltipWithHeader(guiGraphics, mouseX, mouseY, tooltip);
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.overviewPanel.mouseClicked(mouseX, mouseY, button, this.height)) {
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public List<Rect2i> getExclusionZones() {
+        var zones = super.getExclusionZones();
+        var panelArea = this.overviewPanel.getArea(this.height);
+        if (panelArea != null) {
+            zones.add(panelArea);
+        }
+        return zones;
     }
 
     private void selectNextPatternProviderMode() {

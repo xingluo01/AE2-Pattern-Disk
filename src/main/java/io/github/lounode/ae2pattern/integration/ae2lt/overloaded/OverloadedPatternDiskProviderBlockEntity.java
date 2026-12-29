@@ -47,6 +47,8 @@ public class OverloadedPatternDiskProviderBlockEntity extends OverloadedPatternP
     public static final int PATTERN_CAPACITY = DISK_SLOT_COUNT * 1024;
 
     private final DiskHostSupport disks;
+    /** 上游 saveAdditional 会在 hasVacuum() 为真时序列化它自己的私有真空槽；我们已改用公共槽，写入期间要让这个判断返回 false。 */
+    private boolean skippingLegacyVacuumCardSave;
 
     public OverloadedPatternDiskProviderBlockEntity(BlockPos pos, BlockState state) {
         super(OverloadedPatternDiskProviderRegistrations.BE.get(), pos, state);
@@ -100,6 +102,19 @@ public class OverloadedPatternDiskProviderBlockEntity extends OverloadedPatternP
     public void onLoad() {
         super.onLoad();
         disks.refreshFromDisks();
+        OverloadedVacuumCompat.migrateLegacyVacuumCard(this);
+    }
+
+    /**
+     * 3.0.0+ 中上游只认自己的私有真空卡库存；本模组的真空卡装在公共升级槽里，这里改走兼容层判定
+     * （公共槽里的卡，或旧存档迁移前留在原独立槽里的卡）。2.x 没有这个方法，不会被调用。
+     */
+    @Override
+    public boolean hasVacuum() {
+        if (skippingLegacyVacuumCardSave) {
+            return false;
+        }
+        return OverloadedVacuumCompat.vacuumCardInstalled(this);
     }
 
     @Override
@@ -119,7 +134,17 @@ public class OverloadedPatternDiskProviderBlockEntity extends OverloadedPatternP
 
     @Override
     public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+        // 上游过载供应器在 hasVacuum() 为真时会无条件 save() 它私有的真空槽；
+        // 真空卡现在装在公共升级槽里，私有槽是空的，直接调 save() 会抛
+        // "Cannot encode empty ItemStack" 导致整块方块实体存不了档。私有槽为空时把
+        // hasVacuum() 暂时压回 false，跳过那个旧字段即可；私有槽里还有没迁走的旧卡时
+        // 保持原行为（卡非空，可以正常序列化，也不会丢）。
+        skippingLegacyVacuumCardSave = !OverloadedVacuumCompat.legacyVacuumSlotHasCard(this);
+        try {
+            super.saveAdditional(tag, registries);
+        } finally {
+            skippingLegacyVacuumCardSave = false;
+        }
         disks.save(tag, registries);
     }
 

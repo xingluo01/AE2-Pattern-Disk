@@ -358,6 +358,11 @@ public class SelfAssemblingPatternDiskProviderLogic extends PatternDiskProviderL
     // ------------------------------------------------------------------ 升级槽与持久化
 
     @Override
+    protected boolean usesProviderUpgradeInventory() {
+        return false;
+    }
+
+    @Override
     public IUpgradeInventory getUpgrades() {
         return upgrades;
     }

@@ -103,6 +103,14 @@ public final class AppFluxInductionCard {
         }
     }
 
+    /** 本模组供应器可用的感应卡种数（0 或 1），用于决定升级槽数量。 */
+    public static int availableCardCount() {
+        if (!ModList.get().isLoaded(MOD_ID)) {
+            return 0;
+        }
+        return inductionCard() != null ? 1 : 0;
+    }
+
     @Nullable
     private static Item inductionCard() {
         var card = BuiltInRegistries.ITEM.get(ResourceLocation.parse(INDUCTION_CARD_ID));

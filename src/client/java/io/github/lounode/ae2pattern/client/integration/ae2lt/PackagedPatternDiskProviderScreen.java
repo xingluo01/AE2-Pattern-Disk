@@ -43,6 +43,7 @@ public class PackagedPatternDiskProviderScreen<M extends PackagedPatternDiskProv
     private static final int WIRELESS_HINT_Y = 218;
     private static final int PINK = 0xFFFF85C1;
 
+    private final TextureToggleButton frequencyButton;
     private final StatesIconButton autoReturnButton;
     private final TextureToggleButton modeButton;
 
@@ -55,6 +56,7 @@ public class PackagedPatternDiskProviderScreen<M extends PackagedPatternDiskProv
     protected PackagedPatternDiskProviderScreen(
             M menu, Inventory playerInventory, Component title, ScreenStyle style) {
         super(menu, playerInventory, title, style);
+        this.frequencyButton = FrequencyBindingClient.createToolbarButton(this.menu);
         this.autoReturnButton = new StatesIconButton(
                 () -> menu.isAutoReturnEnabled()
                         ? Blitter.texture(AUTO_RETURN_ON, 16, 16).src(0, 0, 16, 16)
@@ -79,11 +81,11 @@ public class PackagedPatternDiskProviderScreen<M extends PackagedPatternDiskProv
 
     @Override
     protected void addLightningToolbar() {
-        addToLeftToolbar(FrequencyBindingClient.createToolbarButton(this.menu));
-        addToLeftToolbar(this.autoReturnButton);
-        if (this.menu.isModeSwitchVisible()) {
-            addToLeftToolbar(this.modeButton);
-        }
+        addToLeftToolbar(getLightningOverviewButton());
+        addOverviewSubButton(this.frequencyButton);
+        addOverviewSubButton(this.autoReturnButton);
+        addOverviewSubButton(this.modeButton);
+        addCommonToolbarButtons();
     }
 
     @Override

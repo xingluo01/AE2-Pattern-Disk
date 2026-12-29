@@ -42,8 +42,8 @@ public class ResonatingPatternDiskProviderMenu extends PatternDiskProviderMenu {
     public ResonatingPatternDiskProviderMenu(int id, Inventory playerInventory, ResonatingPatternDiskProviderHost host) {
         super(TYPE, id, playerInventory, host);
         this.host = host;
-        // AECS 的升级库存（1 格）：父类构造里只会加 AppFlux 那一格，这里把设备自己的那格摆出来。
-        // setupUpgradesOnce 会按库存实例去重，两处拿到同一份时不会出现双胞胎槽。
+        // AECS 的升级库存（1 格）：父类构造已经通过 ProviderUpgrades.upgradesOf 拿到它了。
+        // setupUpgradesOnce 按库存实例去重，再调用一次不会出现双胞胎槽，同时保留对旧版父类的兜底。
         this.setupUpgradesOnce(host.getUpgrades());
         registerClientAction("cycleResonatingExtraction", this::cycleResonatingExtraction);
     }

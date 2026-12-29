@@ -164,6 +164,7 @@
   "gui.ae2_pattern_disk.provider.extraction.normal": "抽取目标产物",
   "gui.ae2_pattern_disk.provider.extraction.fast": "快速抽取目标产物",
   "gui.ae2_pattern_disk.provider_disks": "样板磁盘",
+  "gui.ae2_pattern_disk.lightning.overview": "额外配置",
   "gui.ae2_pattern_disk.overloaded_pattern_disk_provider": "过载ME样板磁盘供应器",
   "gui.ae2_pattern_disk.packaged_pattern_disk_provider": "封包ME样板磁盘供应器",
   "gui.ae2_pattern_disk.wireless_packaged_pattern_disk_provider": "无线封包ME样板磁盘供应器",

@@ -403,6 +403,16 @@ dependencies {
     // 2026-12-21 升到 5.1.0，已用 javap 确认 Match#contains(CharSequence,CharSequence) 仍是 public static。
     localRuntime 'maven.modrinth:justenoughcharacters:X8F8dTjh'
 
+    // 自动化测试 mod（dev-only，不进编译依赖与发布产物）：
+    // - MCTest 1.21.1（com.coolerpromc.mctest，maven.coolerpromc.com），配套 mctest-mcp 0.4.0；
+    //   控制端口默认 25599，负责创建独立世界、命令、方块/GUI 交互与截图。
+    // - YAMC MCP 0.12.0（CurseForge 项目 1831975 文件 10527173，NeoForge 1.21.1），
+    //   提供控件树/鼠标/配方与日志查询；端口需在 run/config/yamcmcp-client.toml 改为 25600，避开 MCTest。
+    localRuntime("com.coolerpromc.mctest:mctest-neoforge-1.21.1:1.21.1.1") {
+        transitive = false
+    }
+    clientLocalRuntime 'curse.maven:yamc-mcp-1831975:10527173'
+
     // Runtime environment mods used for integration testing.
     localRuntime 'maven.modrinth:modern-ui:3.13.0.1'
     localRuntime 'maven.modrinth:jade:15.10.6+neoforge'
@@ -447,15 +457,18 @@ dependencies {
     // api 面，编译已随本次整包通过；thunderbolt 的五个 api 类型属于另一个模组，本次没换件。
     // 2026-12-21 升到 ae2lt 2.1.5 / Thunderbolt Core 2.0.4 / AE2LT Packaged Pattern Provider 1.2.4：
     // ECO 21.3.2 要求 ae2lt [2.1.5,)；2.2.0-alpha / 2.1.0-alpha 属于预览线，本次采用最新正式版。
-    compileOnly 'maven.modrinth:ae2-lightning-tech:2.1.5'
-    clientCompileOnly 'maven.modrinth:ae2-lightning-tech:2.1.5'
-    localRuntime 'maven.modrinth:ae2-lightning-tech:2.1.5'
-    compileOnly 'maven.modrinth:thunderbolt-core:2.0.4'
-    clientCompileOnly 'maven.modrinth:thunderbolt-core:2.0.4'
-    localRuntime 'maven.modrinth:thunderbolt-core:2.0.4'
-    compileOnly 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.4'
-    clientCompileOnly 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.4'
-    localRuntime 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.4'
+    // 2026-12-29 升到 ae2lt 3.0.0-pre-alpha.1 / Thunderbolt Core 2.1.0 / AE2LT Packaged Pattern Provider 1.2.5-alpha.1：
+    // ae2lt 3.0.0 要求 thunderbolt [2.1.0,3.0.0)；其过载供应器新增真空卡，过载样板磁盘供应器同步补槽与配置面板，
+    // 代码经 OverloadedVacuumCompat 反射探测，旧版 2.x 不加载新类型、不出现真空卡槽。
+    compileOnly 'maven.modrinth:ae2-lightning-tech:3.0.0-pre-alpha.1'
+    clientCompileOnly 'maven.modrinth:ae2-lightning-tech:3.0.0-pre-alpha.1'
+    localRuntime 'maven.modrinth:ae2-lightning-tech:3.0.0-pre-alpha.1'
+    compileOnly 'maven.modrinth:thunderbolt-core:2.1.0'
+    clientCompileOnly 'maven.modrinth:thunderbolt-core:2.1.0'
+    localRuntime 'maven.modrinth:thunderbolt-core:2.1.0'
+    compileOnly 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.5-alpha.1'
+    clientCompileOnly 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.5-alpha.1'
+    localRuntime 'maven.modrinth:ae2lt-packaged-pattern-provider:1.2.5-alpha.1'
 
     // 神秘农业（Mystical Agriculture）+ Cucumber：开发期用来验证封包供应器的 ma 适配（灌注祭坛 /
     // 觉醒祭坛）。只进 localRuntime，不进编译类路径，也不进产物。
@@ -608,7 +621,15 @@ dependencies {
     // Runtime uses the same dev jar as compile: runClient is how the integration is exercised, and a
     // published artifact may lag the version this mod was developed against.
     // 21.2.11 起 FastPath 可在开发运行期直接验证（见上方 compileOnly 那段）。
-    localRuntime 'curse.maven:neo-eco-ae-extension-1460639:10484920'
+    // 2026-12-29 暂时摘掉 ECO 21.3.2 及其配套 Prototype 运行期：Thunderbolt 2.1.0 把 createSession 挪进父类
+    // ThunderboltPlanningEngine，而 ECO 21.3.2 的 ThunderboltPlanningEngineMixin 仍以
+    // ThunderboltV2PlanningEngine 为目标，混入应用失败让游戏停在 broken mod state
+    // （上游 main 已修，见 NeoECOAEExtension fd2bbec；待 21.3.3 发布后恢复两段 localRuntime，
+    // 并同步 compileOnly 与把 neoEcoRuntime 改回 true）。
+    def neoEcoRuntime = false
+    if (neoEcoRuntime) {
+        localRuntime 'curse.maven:neo-eco-ae-extension-1460639:10484920'
+    }
     // Neo ECO Prototype: the unofficial L1 add-on for NEO ECO (drives, energy cells, bulk matrices,
     // interfaces and a pattern provider below ECO's L4 tier). Dev-only like every other optional
     // compatibility target - it is not a published dependency of this mod, and nothing in src/ names
@@ -623,7 +644,7 @@ dependencies {
     // 它在 GameTest 服务端起不来：发布件里引用了自己 jar 中不存在的 gametest 探针
     // （cn.dancingsnow.neoecoprototype.gametest.SupplyCellGuardProbe），模组构造阶段 NoClassDefFoundError。
     // 所以跑 GameTest 时加 -PnoNeoEcoPrototype 把它摘掉；普通 runClient/runServer 不受影响。
-    if (!project.hasProperty('noNeoEcoPrototype')) {
+    if (neoEcoRuntime && !project.hasProperty('noNeoEcoPrototype')) {
         localRuntime 'curse.maven:neo-eco-prototype-1695260:10305475'   // 1.5.8（2026-12-14；原 1.5.1 = 9844567）
     }
     // MEGA Cells: ECO 的联动清单要求 4.11.0+（大宗盘与小型大宗矩阵），Neo ECO Prototype 也把它列为可选前置。
@@ -734,6 +755,13 @@ repositories {
             maven { url = 'https://cursemaven.com' }
         }
         filter { includeGroup 'curse.maven' }
+    }
+    // MCTest 官方 maven（dev-only 自动化测试 mod，不走公共 maven）。
+    exclusiveContent {
+        forRepository {
+            maven { url = 'https://maven.coolerpromc.com/releases/' }
+        }
+        filter { includeGroup 'com.coolerpromc.mctest' }
     }
     // Twin-Star 合成引擎的接口 jar 发布在它自己仓库的 GitHub Release 上（tag 即版本号）。
     exclusiveContent {
