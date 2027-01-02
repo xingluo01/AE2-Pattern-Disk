@@ -126,12 +126,11 @@ public class PatternDiskManagementTermScreen extends PatternDiskEncodingTermScre
         super(menu, playerInventory, title, style);
 
         // 五枚按钮与搜索栏：顺序即控件清单顺序，不能重排（见 DiskToolbarWidgets 的构造注释）。
-        this.toolbar = new DiskToolbarWidgets(menu, widgets, this::addToLeftToolbar,
-                this.naturalSortButton, this::naturalSortEnabled);
+        this.toolbar = new DiskToolbarWidgets(menu, widgets, this::addToLeftToolbar);
         // 表格几何、贴图与它自己的滚动条。样式读键、排序口径与父类搜索 / 候选兜底都以窄回调注入，
         // 协作类不持有本屏；断线遮罩仍走本屏继承来的 renderDisconnectedOverlay。
         this.table = new DiskTableWidgets(style, menu, widgets, this.toolbar,
-                this::getSortBy, this::getSortDir, this::naturalSortEnabled,
+                this::getSortBy, this::getSortDir,
                 this::diskEntryAt, this::isDiskSearchActive, this::diskSearchQuery,
                 this::tierGroupByUsage, PatternDiskEncodingTermScreen::capCandidates,
                 this::renderDisconnectedOverlay);
@@ -208,8 +207,8 @@ public class PatternDiskManagementTermScreen extends PatternDiskEncodingTermScre
     }
 
     private static final List<String> TOOLBAR = List.of(
-            "guide", "sortBy", "naturalSort", "sortOrder", "showProviders", "hideSlots", "collapsePatterns",
-            "mode", "terminalSwitch", "frequencyCard", "frequencyAutoConnect");
+            "guide", "sortBy", "sortOrder", "showProviders", "hideSlots", "collapsePatterns",
+            "terminalSwitch", "frequencyCard", "frequencyAutoConnect");
 
     /** 本屏多出来的三枚：显示模式（AE2 的样板访问终端开关）、隐藏槽位与折叠虚拟样板（后两枚是本屏自己的行模型开关）。 */
     @Override
@@ -224,7 +223,7 @@ public class PatternDiskManagementTermScreen extends PatternDiskEncodingTermScre
     @Override
     protected void updateBeforeRender() {
         super.updateBeforeRender();
-        // 显示模式 / 隐藏槽位 / 选中盘 / 搜索范围 / 附加排序的服务端镜像跟随与按钮回显，都收在 toolbar 里。
+        // 显示模式 / 隐藏槽位 / 选中盘 / 搜索范围的服务端镜像跟随与按钮回显，都收在 toolbar 里。
         toolbar.syncFromServer();
         table.syncScrollbar();
         table.rebuildRows();
@@ -256,12 +255,6 @@ public class PatternDiskManagementTermScreen extends PatternDiskEncodingTermScre
 
     @Override
     public boolean mouseClicked(double xCoord, double yCoord, int btn) {
-        // 展开的模式列表要先抢这一下：本屏的行表格排在 children 前面，行带与列表条目的第二列重叠时
-        // 会把点击吃掉。本方法在行内不调 super，所以这个拦截必须自己先做一次。
-        if (btn == InputConstants.MOUSE_BUTTON_LEFT && interceptModeMenuClick(xCoord, yCoord)) {
-            return true;
-        }
-
         // 标记搜索栏与内容搜索栏的右键清空（与 AE2 顶部搜索框同款手势）。清空后不 return：
         // 这一下照旧往下走，让搜索框拿到焦点。
         // 过滤读的是本屏自己的 contentSearchText（不是 AE2 的 searchText），所以除了改控件值再显式

@@ -8,6 +8,8 @@ item_ids:
 - ae2_pattern_disk:cable_meteorite_pattern_provider
 categories:
 - devices
+required_mods:
+- ae2cs
 ---
 
 # Meteorite Pattern Disk Provider

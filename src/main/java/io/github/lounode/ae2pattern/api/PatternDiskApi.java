@@ -2,13 +2,16 @@ package io.github.lounode.ae2pattern.api;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -523,23 +526,38 @@ public final class PatternDiskApi {
             return List.of();
         }
         var seen = Collections.newSetFromMap(new IdentityHashMap<IPatternDiskHost, Boolean>());
+        var nativePositions = new HashSet<HostIdentity>();
         var hosts = new ArrayList<IPatternDiskHost>();
         for (var machineClass : grid.getMachineClasses()) {
             if (machineClass == null || !IPatternDiskHost.class.isAssignableFrom(machineClass)) {
                 continue;
             }
             for (var machine : grid.getActiveMachines(machineClass)) {
-                if (machine instanceof IPatternDiskHost host && seen.add(host)) {
-                    hosts.add(host);
+                if (machine instanceof IPatternDiskHost host) {
+                    nativePositions.add(new HostIdentity(host.getBlockPos(), host.getIdentitySalt()));
+                    if (seen.add(host)) {
+                        hosts.add(host);
+                    }
                 }
             }
         }
         for (var host : PatternDiskHostRegistry.collectExtra(grid)) {
-            if (host != null && seen.add(host)) {
-                hosts.add(host);
+            if (host == null || !seen.add(host)) {
+                continue;
             }
+            // 外部收集器（例如 NEO ECO 给 ECOCraftingPatternBusBlockEntity 包出的适配器）可能在
+            // 同一个方块位置上重复报告一个已经原生实现 IPatternDiskHost 的宿主；按位置与身份盐
+            // 认作同一台机器，避免管理终端把它们当成两块盘而出现“影子”磁盘。
+            if (nativePositions.contains(new HostIdentity(host.getBlockPos(), host.getIdentitySalt()))) {
+                continue;
+            }
+            hosts.add(host);
         }
         return List.copyOf(hosts);
+    }
+
+    /** 原生宿主与收集器适配器共用的位置身份，口径与终端磁盘序列号一致。 */
+    private record HostIdentity(BlockPos pos, int identitySalt) {
     }
 
     /**

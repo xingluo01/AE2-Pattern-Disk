@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
@@ -50,7 +49,6 @@ public final class DiskPatternView {
 
     private final Supplier<SortOrder> sortBy;
     private final Supplier<SortDir> sortDir;
-    private final BooleanSupplier naturalSort;
 
     /** 每张盘上一次的排序结果，键是盘序列号。 */
     private final Map<Long, Entry> cache = new HashMap<>();
@@ -66,10 +64,9 @@ public final class DiskPatternView {
         }
     }
 
-    public DiskPatternView(Supplier<SortOrder> sortBy, Supplier<SortDir> sortDir, BooleanSupplier naturalSort) {
+    public DiskPatternView(Supplier<SortOrder> sortBy, Supplier<SortDir> sortDir) {
         this.sortBy = sortBy;
         this.sortDir = sortDir;
-        this.naturalSort = naturalSort;
     }
 
     /**
@@ -86,7 +83,7 @@ public final class DiskPatternView {
 
         var order = sortBy.get();
         var dir = sortDir.get();
-        boolean natural = naturalSort.getAsBoolean();
+        boolean natural = NaturalSort.isEnabled();
         var needle = searchText == null ? "" : searchText.strip().toLowerCase(Locale.ROOT);
         var cached = cache.get(serial);
         if (cached != null && cached.stillMatches(contents, order, dir, natural, needle, searchScope)) {

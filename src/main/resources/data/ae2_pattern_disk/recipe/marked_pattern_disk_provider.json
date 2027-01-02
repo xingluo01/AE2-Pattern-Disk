@@ -6,7 +6,7 @@
       "item": "ae2_pattern_disk:pattern_disk_provider"
     },
     {
-      "tag": "c:glass_blocks"
+      "item": "ae2_pattern_disk:extended_pattern_disk_provider_upgrade"
     }
   ],
   "result": {

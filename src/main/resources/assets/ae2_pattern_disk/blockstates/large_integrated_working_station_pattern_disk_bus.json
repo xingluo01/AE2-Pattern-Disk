@@ -1,0 +1,94 @@
+{
+  "variants": {
+    "facing=east,formed=false,storage_mode=input": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 90
+    },
+    "facing=east,formed=false,storage_mode=output": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 90
+    },
+    "facing=east,formed=false,storage_mode=storage": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 90
+    },
+    "facing=east,formed=true,storage_mode=input": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 90
+    },
+    "facing=east,formed=true,storage_mode=output": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 90
+    },
+    "facing=east,formed=true,storage_mode=storage": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 90
+    },
+    "facing=north,formed=false,storage_mode=input": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus"
+    },
+    "facing=north,formed=false,storage_mode=output": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus"
+    },
+    "facing=north,formed=false,storage_mode=storage": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus"
+    },
+    "facing=north,formed=true,storage_mode=input": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus"
+    },
+    "facing=north,formed=true,storage_mode=output": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus"
+    },
+    "facing=north,formed=true,storage_mode=storage": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus"
+    },
+    "facing=south,formed=false,storage_mode=input": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 180
+    },
+    "facing=south,formed=false,storage_mode=output": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 180
+    },
+    "facing=south,formed=false,storage_mode=storage": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 180
+    },
+    "facing=south,formed=true,storage_mode=input": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 180
+    },
+    "facing=south,formed=true,storage_mode=output": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 180
+    },
+    "facing=south,formed=true,storage_mode=storage": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 180
+    },
+    "facing=west,formed=false,storage_mode=input": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 270
+    },
+    "facing=west,formed=false,storage_mode=output": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 270
+    },
+    "facing=west,formed=false,storage_mode=storage": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 270
+    },
+    "facing=west,formed=true,storage_mode=input": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 270
+    },
+    "facing=west,formed=true,storage_mode=output": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 270
+    },
+    "facing=west,formed=true,storage_mode=storage": {
+      "model": "ae2_pattern_disk:block/large_integrated_working_station_pattern_disk_bus",
+      "y": 270
+    }
+  }
+}

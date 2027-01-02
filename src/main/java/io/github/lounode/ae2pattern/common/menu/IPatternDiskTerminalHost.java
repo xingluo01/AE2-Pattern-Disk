@@ -2,6 +2,7 @@ package io.github.lounode.ae2pattern.common.menu;
 
 import appeng.api.storage.ITerminalHost;
 import appeng.api.upgrades.IUpgradeInventory;
+import appeng.api.upgrades.IUpgradeableObject;
 import io.github.lounode.ae2pattern.common.menu.pattern.IDiskEncodingLogicHost;
 
 /**
@@ -14,7 +15,7 @@ import io.github.lounode.ae2pattern.common.menu.pattern.IDiskEncodingLogicHost;
  * 又需要 {@link IDiskEncodingLogicHost} 提供的编码逻辑。菜单只认这个接口，面板与无线各自提供自己的
  * 实现，于是两版终端共用同一份菜单代码。</p>
  */
-public interface IPatternDiskTerminalHost extends ITerminalHost, IDiskEncodingLogicHost {
+public interface IPatternDiskTerminalHost extends ITerminalHost, IDiskEncodingLogicHost, IUpgradeableObject {
 
     /**
      * 升级库存：高级样板编码器放这儿，装上它编码终端才会多出高级编码模式。
@@ -22,5 +23,6 @@ public interface IPatternDiskTerminalHost extends ITerminalHost, IDiskEncodingLo
      * <p>面板版建在部件自己身上，无线版在终端物品的组件里（跟着物品走）。不是可选能力：两个宿主都得先
      * 有库存，菜单才能把那一格摆出来。</p>
      */
+    @Override
     IUpgradeInventory getUpgrades();
 }

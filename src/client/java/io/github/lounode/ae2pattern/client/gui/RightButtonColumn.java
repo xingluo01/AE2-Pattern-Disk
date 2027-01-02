@@ -123,6 +123,15 @@ public final class RightButtonColumn implements ICompositeWidget {
         return this.slots.size();
     }
 
+    /** 所有槽叠起来的总高（不含 {@link #SPACING} 之后为 0 的间隙）。 */
+    public int totalHeight() {
+        int total = 0;
+        for (var slot : this.slots) {
+            total += slot.height + SPACING;
+        }
+        return total;
+    }
+
     @Override
     public boolean isVisible() {
         return !this.slots.isEmpty();

@@ -19,6 +19,8 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 
 import io.github.lounode.ae2pattern.integration.advancedae.AdvPatternSupport;
+import io.github.lounode.ae2pattern.integration.ae2cs.ResonatingPatterns;
+import io.github.lounode.ae2pattern.integration.ae2lt.OverloadPatterns;
 
 /**
  * 四套样板编码：把编码区当前的内容编成一枚样板（合成 / 加工 / 锻造 / 切石）。
@@ -42,15 +44,115 @@ public final class PatternEncodingLogic {
         this.host = host;
     }
 
+    /** 处理样式板当前编辑区的折叠前输入输出，供高级 / 过载 / 谐振编码共用。 */
+    public record ProcessingContent(List<GenericStack> inputs, List<GenericStack> outputs) {
+    }
+
+    /**
+     * 按当前开关折叠处理样板的输入输出；内容不足（无输入或缺主产物）时返回 null。
+     */
+    @Nullable
+    public ProcessingContent buildProcessingContent() {
+        var inputs = this.host.getEncodedInputs();
+        var outputsInv = this.host.getEncodedOutputs();
+
+        var rawInputs = new GenericStack[inputs.size()];
+        boolean valid = false;
+        for (int slot = 0; slot < inputs.size(); slot++) {
+            rawInputs[slot] = inputs.getStack(slot);
+            if (rawInputs[slot] != null) valid = true;
+        }
+        if (!valid) return null;
+
+        final boolean mergeSameItems = this.host.isEncodingMergeSameItems();
+        List<GenericStack> mergedInputs;
+        if (mergeSameItems) {
+            var byKey = new LinkedHashMap<AEKey, Long>();
+            for (var in : rawInputs) {
+                if (in != null) {
+                    byKey.merge(in.what(), in.amount(), Long::sum);
+                }
+            }
+            mergedInputs = new ArrayList<>();
+            for (var e : byKey.entrySet()) {
+                mergedInputs.add(new GenericStack(e.getKey(), e.getValue()));
+            }
+        } else {
+            mergedInputs = new ArrayList<>(Arrays.asList(rawInputs));
+            mergedInputs.removeIf(Objects::isNull);
+        }
+
+        var rawOutputs = new GenericStack[outputsInv.size()];
+        for (int slot = 0; slot < outputsInv.size(); slot++) {
+            rawOutputs[slot] = outputsInv.getStack(slot);
+        }
+        if (rawOutputs[0] == null) return null;
+
+        List<GenericStack> mergedOutputs;
+        if (mergeSameItems) {
+            var byKey = new LinkedHashMap<AEKey, Long>();
+            for (var out : rawOutputs) {
+                if (out != null) {
+                    byKey.merge(out.what(), out.amount(), Long::sum);
+                }
+            }
+            mergedOutputs = new ArrayList<>();
+            for (var e : byKey.entrySet()) {
+                mergedOutputs.add(new GenericStack(e.getKey(), e.getValue()));
+            }
+        } else {
+            mergedOutputs = new ArrayList<>(Arrays.asList(rawOutputs));
+            mergedOutputs.removeIf(Objects::isNull);
+        }
+        return new ProcessingContent(mergedInputs, mergedOutputs);
+    }
+
+    /**
+     * 过载档的编码：以当前处理编辑区的折叠内容编出源处理样板，再按衍生行表的组件匹配开关转成过载样板。
+     */
+    @Nullable
+    public ItemStack encodeOverloadedPattern(ProcessingContent content,
+            List<ProcessingVariantSupport.DerivedRow> rows,
+            java.util.function.IntPredicate rowIgnoresComponents) {
+        if (content == null || content.inputs().isEmpty() || content.outputs().isEmpty() || rows.isEmpty()) {
+            return null;
+        }
+        var source = PatternDetailsHelper.encodeProcessingPattern(content.inputs(), content.outputs());
+        if (source == null || source.isEmpty()) {
+            return null;
+        }
+        var inputRowByKey = new java.util.HashMap<AEKey, Integer>();
+        var outputRowByKey = new java.util.HashMap<AEKey, Integer>();
+        for (int row = 0; row < rows.size(); row++) {
+            var derived = rows.get(row);
+            (derived.output() ? outputRowByKey : inputRowByKey).putIfAbsent(derived.key(), row);
+        }
+        int inputCount = content.inputs().size();
+        int outputCount = content.outputs().size();
+        var isOutput = new boolean[inputCount + outputCount];
+        var ignoresComponents = new boolean[inputCount + outputCount];
+        for (int i = 0; i < inputCount; i++) {
+            var row = inputRowByKey.get(content.inputs().get(i).what());
+            ignoresComponents[i] = row != null && rowIgnoresComponents.test(row);
+        }
+        for (int i = 0; i < outputCount; i++) {
+            int index = inputCount + i;
+            isOutput[index] = true;
+            var row = outputRowByKey.get(content.outputs().get(i).what());
+            ignoresComponents[index] = row != null && rowIgnoresComponents.test(row);
+        }
+        return OverloadPatterns.encode(source, isOutput, ignoresComponents, this.host.getLevel());
+    }
+
     /** 按当前模式编一枚样板；内容不足以编码时返回 null。 */
     @Nullable
     public ItemStack encodePattern() {
-        // 高级编码模式是并列的一档，不在 AE2 的 EncodingMode 里，所以先判它。
-        // 不先判的话它会落到默认的合成路径上：高级模式下菜单的 mode 仍停在 CRAFTING。
-        if (this.host.isAdvancedMode()) {
+        var mode = this.host.getEncodingMode();
+        if (mode == appeng.parts.encoding.EncodingMode.PROCESSING
+                && (this.host.isAdvancedMode() || this.host.isResonatingMode())) {
             return encodeProcessingPattern();
         }
-        return switch (this.host.getEncodingMode()) {
+        return switch (mode) {
             case CRAFTING -> encodeCraftingPattern();
             case PROCESSING -> encodeProcessingPattern();
             case SMITHING_TABLE -> encodeSmithingTablePattern();
@@ -77,74 +179,24 @@ public final class PatternEncodingLogic {
 
     @Nullable
     private ItemStack encodeProcessingPattern() {
-        var inputs = this.host.getEncodedInputs();
-        var outputsInv = this.host.getEncodedOutputs();
+        var content = buildProcessingContent();
+        if (content == null) return null;
 
-        var rawInputs = new GenericStack[inputs.size()];
-        boolean valid = false;
-        for (int slot = 0; slot < inputs.size(); slot++) {
-            rawInputs[slot] = inputs.getStack(slot);
-            if (rawInputs[slot] != null) valid = true;
-        }
-        if (!valid) return null;
-
-        // 同物品合并：启用时相同 AEKey 的输入合并为单槽。
-        final boolean mergeSameItems = this.host.isEncodingMergeSameItems();
-        List<GenericStack> mergedInputs;
-        if (mergeSameItems) {
-            var byKey = new LinkedHashMap<AEKey, Long>();
-            for (var in : rawInputs) {
-                if (in != null) {
-                    byKey.merge(in.what(), in.amount(), Long::sum);
-                }
+        if (this.host.isResonatingMode()) {
+            var resonating = ResonatingPatterns.encode(content.inputs(), content.outputs());
+            if (resonating != null) {
+                return resonating;
             }
-            mergedInputs = new ArrayList<>();
-            for (var e : byKey.entrySet()) {
-                mergedInputs.add(new GenericStack(e.getKey(), e.getValue()));
-            }
-        } else {
-            mergedInputs = new ArrayList<>(Arrays.asList(rawInputs));
-            mergedInputs.removeIf(Objects::isNull);
+            return null;
         }
-
-        var rawOutputs = new GenericStack[outputsInv.size()];
-        for (int slot = 0; slot < outputsInv.size(); slot++) {
-            rawOutputs[slot] = outputsInv.getStack(slot);
-        }
-        if (rawOutputs[0] == null) return null;
-
-        // 输出与输入同一个开关、同一个口径：开着时相同产物的多个槽也折成一格。首现位置保留，所以主产物
-        // （第一槽）仍在第一位，上面那条校验不受影响。导入路径也照这个开关摆槽（见 DiskEncodingHelper）。
-        // AE2 自己读回样板时也会 condense 输出，所以合成行为不受这里影响，差别只在样板写下来的结构。
-        List<GenericStack> mergedOutputs;
-        if (mergeSameItems) {
-            var byKey = new LinkedHashMap<AEKey, Long>();
-            for (var out : rawOutputs) {
-                if (out != null) {
-                    byKey.merge(out.what(), out.amount(), Long::sum);
-                }
-            }
-            mergedOutputs = new ArrayList<>();
-            for (var e : byKey.entrySet()) {
-                mergedOutputs.add(new GenericStack(e.getKey(), e.getValue()));
-            }
-        } else {
-            mergedOutputs = new ArrayList<>(Arrays.asList(rawOutputs));
-            mergedOutputs.removeIf(Objects::isNull);
-        }
-        // 高级编码模式：把玩家分配的面并进方向表，换成 AdvancedAE 的高级处理样板。编不出来就退回普通
-        // 处理样板——「高级」是加料，不是替掉这条路径。
-        //
-        // 方向表按 AEKey 查而不是按槽下标：上面那一步「同物品合并」会把同 key 的多个槽折成一格，
-        // 下标对不上，按下标查会把某一格的面静默贴到另一个输入上。
         if (this.host.isAdvancedMode()) {
-            var advanced = AdvPatternSupport.encodeProcessing(mergedInputs, mergedOutputs,
+            var advanced = AdvPatternSupport.encodeProcessing(content.inputs(), content.outputs(),
                     this.host.advancedSidesByKey());
             if (advanced != null) {
                 return advanced;
             }
         }
-        return PatternDetailsHelper.encodeProcessingPattern(mergedInputs, mergedOutputs);
+        return PatternDetailsHelper.encodeProcessingPattern(content.inputs(), content.outputs());
     }
 
     @Nullable

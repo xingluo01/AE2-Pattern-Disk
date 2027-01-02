@@ -164,7 +164,7 @@
 
 物品自身的 tooltip 那行由 `client/gui/PatternDiskMarkTooltip.java` 挂在客户端的 `ItemTooltipEvent` 上拼——可读名要靠 EMI/JEI 的配方类别名，写进 `PatternDiskItem.appendHoverText` 会让主源集反向依赖客户端源集。
 
-**已知行为**：雕凿档有专属标记 `#mode:chiseling`（它不在 AE2 的 `EncodingMode` 里、也没有配方类别，标记由上传路径直给）；
+**已知行为**：雕凿档有专属标记 `#rechiseled:chiseling`（雕凿页真实类别 id，由上传路径直给；旧盘上的 `#mode:chiseling` 仍兼容识别）；
 而**高级档没有专属标记**，写盘时它盖的是「进入高级档之前那个常规档」的标记——这是已知行为，不是缺陷。
 
 **但这里要分清两侧**（同一句话在两侧的结论相反，合写必然误导）：
@@ -235,7 +235,7 @@
 
 ### 3.2 样板转存器
 
-`PatternTransfererBlockEntity` 留了生命周期、库存与 NBT、方向/子模式、输出配置与菜单入口；模式枚举在 `common/pattern/TransferDirection.java` 与 `common/pattern/TransferMode.java`。槽位准入与切换模式后的物品迁移在 `common/logic/TransferSlotRules.java`（菜单槽位与对外物品处理器共用同一套 `mayPlace`）；搬运（倒出样板、复制磁盘、转存编码样板、导入模式的同类型磁盘/ME 存储抽取，以及倒出方向按输出配置把右侧输出槽产物自动弹到相邻容器）在 `common/logic/TransfererOperations.java`；对外物品处理器在 `common/logic/TransfererItemHandler.java`，六面全部暴露，输出配置不限制对外 IO。
+`PatternTransfererBlockEntity` 留了生命周期、库存与 NBT、方向/子模式、输出配置与菜单入口；模式枚举在 `common/pattern/TransferDirection.java` 与 `common/pattern/TransferMode.java`。槽位准入与切换模式后的物品迁移在 `common/logic/TransferSlotRules.java`（菜单槽位与对外物品处理器共用同一套 `mayPlace`）；搬运（倒出样板、复制磁盘、转存编码样板或样板磁盘里的配方、导入模式的同类型磁盘/ME 存储抽取，以及倒出方向按输出配置把右侧输出槽产物自动弹到相邻容器）在 `common/logic/TransfererOperations.java`；对外物品处理器在 `common/logic/TransfererItemHandler.java`，六面全部暴露，输出配置不限制对外 IO。
 
 ### 3.3 高效分子装配室
 
@@ -262,7 +262,7 @@
 
 ### 3.5 编码终端与管理终端
 
-编码终端 = 菜单 `PatternDiskEncodingTermMenu`（714 行）+ 屏幕 `client/gui/PatternDiskEncodingTermScreen.java`（621 行）。菜单里塞了四套常规编码模式、磁盘列表协议、写盘/取盘、标记与命名。屏幕侧有 4 个常规档面板（`CraftingEncodingPanel` / `ProcessingEncodingPanel` / `SmithingTableEncodingPanel` / `StonecuttingEncodingPanel`）、磁盘列表面板 `DiskListPanel`，以及**三个额外档**（高级 `AdvancedEncodingPanel` / 雕凿 `ChiselingEncodingPanel` / 过载 `OverloadedEncodingPanel`）——额外档的图标、可用性、互斥与可见性由屏幕里一张注册表 `List<ExtraTier>` 统一派生，加档流程见 `ENCODING_MODES.md`。
+编码终端 = 菜单 `PatternDiskEncodingTermMenu` + 屏幕 `client/gui/PatternDiskEncodingTermScreen.java`。菜单里塞了四套常规编码模式、磁盘列表协议、写盘/取盘、标记与命名。屏幕侧有 4 个常规档面板（`CraftingEncodingPanel` / `ProcessingEncodingPanel` / `SmithingTableEncodingPanel` / `StonecuttingEncodingPanel`）、磁盘列表面板 `DiskListPanel`，以及雕凿这一额外档（`ChiselingEncodingPanel`）——额外档的图标、可用性、互斥与可见性由屏幕里一张注册表 `List<ExtraTier>` 统一派生，加档流程见 `ENCODING_MODES.md`。高级 / 过载 / 谐振是处理模式的三种变体，由右侧常驻模式子按钮 `EncodingModePanel` 直接选择，行表 `ProcessingVariantPanel` 与编辑区共享同一份输入输出；衍生窗口顶部横排处理四变体页签，高级方向以行内当前方向一览 + 底部抽屉细编辑。
 
 管理终端继承编码终端的两侧（菜单加 `PatternDiskManagementTermMenu`，屏幕加 `PatternDiskManagementTermScreen`），多出来的是"按机器分组的整表"：行模型 `DiskTableRowBuilder` / `DiskTableRowModel`，盘内样板的搜索与排序 `DiskPatternView`，粘贴过滤 `DiskEntryFilter`。
 
@@ -353,7 +353,7 @@
 | `DiskContentPayload` | 服务端→客户端 | 客户端正在看的那几张盘的内容 |
 | `AssemblerAnimationPayload` | 服务端→客户端 | 某个装配单元完成一次合成 |
 | `VisibleDisksPayload` | 客户端→服务端 | 表格当前视口里的序号 |
-| `TerminalViewStatePayload` | 客户端→服务端 | 隐藏空槽、选中盘、搜索范围、附加排序 |
+| `TerminalViewStatePayload` | 客户端→服务端 | 隐藏空槽、选中盘、搜索范围 |
 | `CellHostListPayload` | 服务端→客户端 | 元件管理终端的驱动器与存储元件清单 |
 | `CellHostUpdatePayload` | 服务端→客户端 | 布局不变时同步改变的元件格位 |
 | `CellNoticePayload` | 服务端→客户端 | 元件管理终端的聊天栏反馈消息 |
@@ -375,13 +375,14 @@
 | 邻居 | 服务端 | 客户端 | 干什么 |
 |---|---|---|---|
 | AE2 WTLib | `integration/ae2wtlib` | `client/integration/ae2wtlib` | 两个无线终端 |
-| NEO ECO AE Extension | `integration/neoecoae` | `client/integration/neoecoae` | 上传按钮、整批并行入口、大宗元件截断调级（编译期公开契约） |
+| NEO ECO AE Extension | `integration/neoecoae` | `client/integration/neoecoae` | 上传按钮、整批并行入口、大宗元件截断调级、ECO - FD 智能样板磁盘总线与大型集成工作站智能样板磁盘总线（编译期公开契约；总线界面走 AE 原生界面 JSON） |
+| ExtendedAE | `integration/extendedae` | — | 装配矩阵样板磁盘核心：继承普通样板核心，可替代普通核心参与成型，9 个只经管理终端访问的磁盘槽 |
 | ExtendedAE Plus | `integration/extendedae_plus` | `client/integration/extendedae_plus` | 往供应器上传样板的链路 |
 | AE2 Crystal Science | `integration/ae2cs` | `client/integration/ae2cs` | 自装配供应器 + 谐振样板磁盘供应器（方块/面板） |
 | Jade | `integration/jade` | — | 显示机器状态 |
 | Polymorph | `integration/polymorph` | `client/integration/polymorph` | 多结果配方由玩家选 |
 | InsaneAE | `integration/insaneae` | — | 量子 CPU 的整批派发：适配器注册表 + `BulkCraftingHandler`（上游 issue #19 / 1.1.3） |
-| AE2 Lightning Tech / Thunderbolt Core | `integration/ae2lt`、`integration/ae2lt/batch` | `client/integration/ae2lt` | 过载编码、封包与过载供应器；CPU 批量派发的 `BatchProviderResolver`（2.0.3 起） |
+| AE2 Lightning Tech / Thunderbolt Core | `integration/ae2lt`、`integration/ae2lt/batch`、`integration/ae2lt/matrix` | `client/integration/ae2lt` | 过载编码、封包与过载供应器；CPU 批量派发的 `BatchProviderResolver`（2.0.3 起）；天枢物质扭曲矩阵样板磁盘仓（高于 T3，升级样板仓时优先替换普通仓，可选混入） |
 | Twin-Star（AE2 Gravity Tech 内嵌的 `twinstar_api`） | `integration/twinstar` | — | 批处理装配室的整批派发：登记 `PushBatchers` 适配器，引擎一次交多份 |
 | JEI / EMI / IPN / JECH | — | `client/integration` | 配方导入、幽灵物品、整理、拼音搜索 |
 
@@ -396,7 +397,11 @@ NEO ECO 的类型名与方法名集中在 `integration/neoecoae`：`NeoECOIntegr
 
 AE2 Lightning Tech 的封包与过载供应器**不做面板形态**：源项目两个 `Logic` 的构造写死具体方块实体类型，Part 无法复用，上游也不发行面板版本。本仓跟随这个形态取舍，不另起一套实现。
 
-EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pattern 槽是硬过滤，磁盘配方只能经高难度 IAECluster 间接进矩阵。这条适配已归档，后续不再考虑。
+EAE 装配矩阵兼容走**新增核心部件**，不改造矩阵自带的样板槽：`integration/extendedae/AssemblerMatrixPatternDiskCoreBlockEntity` 继承 `TileAssemblerMatrixPattern`，结构校验按普通样板核心放行，可替代普通核心参与成型；但它不进入 `ClusterAssemblerMatrix#getPatterns()`——矩阵总界面看不到它的普通样板槽，`isVisibleInTerminal()` 返回 `false`，普通样板库存以 0 容量空库存隔离。9 个磁盘槽只通过 `IPatternDiskHost#getDiskInventory()` 给样板磁盘管理终端，不注册对外物品能力。磁盘里的分子装配台样板由自身 `ICraftingProvider` 向网络提供，`pushPattern` 转交 `cluster.pushCraftingJob`。
+
+NEO ECO 兼容新增**ECO - FD 智能样板磁盘总线**（`integration/neoecoae/EcoPatternDiskBus*`）：方块继承 `ECOCraftingPatternBus`、方块实体继承 `ECOCraftingPatternBusBlockEntity`，复用 ECO 的可替换合成子系统成型、合成派发与样板访问终端；`getPatternSlotCount()` 返回 0 收起父类普通样板栏，`getPatternSlotInventory()` 改交给 `DiskHostSupport` 的 9 槽样板磁盘栏（`setFilter` 仅放行 `IPatternDisk`）。`FMLCommonSetupEvent` 中向 `ECOMultiblockParts` 注册 `Role.PATTERN_STORAGE` 语义部件，结构校验据此把它当样板总线。右键打开本模组 `EcoPatternDiskBusMenu`：与 AE2 其它界面一样走 AE 原生界面 JSON（`assets/ae2/screens/ae2_pattern_disk/eco_fd_pattern_disk_bus.json`），界面里是一行 9 个样板磁盘槽，槽覆盖层换成 `states.png`。与 EAE 磁盘核心不同，本模组方块**不注册** `ItemHandler` / `GENERIC_INTERNAL_INV` 能力，只注册 `IN_WORLD_GRID_NODE_HOST`；磁盘槽经 `IPatternDiskHost` 供管理终端发现，盘上配方由父类 `PatternDiskSupport` 辅助样板链提供。
+
+NEO ECO 兼容另有**大型集成工作站智能样板磁盘总线**（`integration/neoecoae/EcoLargeIntegratedWorkingStationPatternDiskBus*`）：继承 `ECOLargeIntegratedWorkingStationInterface` 与 `ECOMachineInterfaceBlockEntity<NEIntegratedWorkingStationCluster>`，同样用 `DiskHostSupport` 提供 9 个仅收 `IPatternDisk` 的磁盘槽，界面走 `EcoLargePatternDiskBusMenu` 与 AE 原生界面 JSON（`assets/ae2/screens/ae2_pattern_disk/large_workstation_pattern_disk_bus.json`），共用 `pattern_disk_bus.png` 底图。ECO 自带的样板供应器是 final 且强绑定界面方块实体，本方块用 `EcoLargeWorkstationDiskPatternProvider` 复制精简其工作站派发逻辑（并行批派发、结果/中止解锁、样板目录写入磁盘），并通过 `ae2_pattern_disk.neoecoae.mixins.json` 的两条可选混入接入 ECO：结构校验把样板总线位置扩展为接受本方块，工作站控制器在配方完成/中止时把结果转交本机供应器。两个 ECO 样板磁盘总线方块模型都只在本地保存正面贴图，其余面直接引用 `neoecoae:block/crafting/*` 与 `neoecoae:block/working_station/*` 原版贴图。
 
 ---
 
@@ -404,9 +409,11 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 
 - `assets/ae2_pattern_disk`：`lang`（含 `_zh_cn`）、`models`、`blockstates`、`textures/guis`（终端贴图按 512 网格切片）
 - `data/ae2_pattern_disk`：`recipe`、`loot_table`、`tags`
-- `assets/ae2/screens/ae2_pattern_disk/`：终端布局 JSON（每台机器一份，当前 19 份，改布局先改这里）
-- `ae2guide` 与 `ae2guide/_zh_cn`：GuideME 指南，中英各一份——**两份要同步改**；页内**不放合成配方展示**（`<RecipeFor>` / `<RecipesFor>` / `<Recipe>` 一律不用），配方统一由 JEI/EMI 呈现——配方一改，手册里的配方就成了过时的说法，而它没人会去更新。
+- `assets/ae2/screens/ae2_pattern_disk/`：终端布局 JSON（每台机器一份，当前 22 份，改布局先改这里）
+- `ae2guide` 与 `ae2guide/_zh_cn`：GuideME 指南，中英各一份——**两份要同步改**；页内**不放合成配方展示**（`<RecipeFor>` / `<RecipesFor>` / `<Recipe>` 一律不用），配方统一由 JEI/EMI 呈现——配方一改，手册里的配方就成了过时的说法，而它没人会去更新。依赖可选兼容模组的页面在 frontmatter 写 `required_mods`（如 `- ae2lt` / `- ae2ltpp` / `- ae2cs`，取反用 `!modid`），由 JarJar 内嵌的附属模组 Guide Mod Integration（`io.github.lounode:guide_mod_integration`，取自其 GitHub Release 资产）在页面落表前整页过滤；索引页里指向这些页面的条目用 `<OptionalSection modId="...">` 包住，避免页面被隐藏后链接报 “Page does not exist”。
 - `ae2_pattern_disk.mixins.json` + `src/client/java/.../mixin/KeySortersMixin.java`（**客户端源集**）：AE2 物品网格"按 mod"排序在组内比字符串，于是 16k 排在 1k 前；混入在比较器构造处插一脚。只在当前屏幕是本模组终端、"数值排序"开着、且档位是 mod 时生效；`require = 0` 加 `required: false`，AE2 改签名时它只是静默失效
+- `ae2_pattern_disk.ae2lt.mixins.json`（可选配置，`required: false`）：仅当 `ae2lt` 在场时由 `Ae2ltMixinPlugin` 放行，在 `MatrixControllerBlockEntity.upgradePatternStorage` 入口拦截：玩家拥有本模组的「天枢物质扭曲矩阵样板磁盘仓」物品时，优先把矩阵内普通样板仓（T3→T2→T1）原地替换为磁盘仓（原有普通样板优先由控制器 `insertToNetwork` 存入矩阵端口所连的 ME 网络，只有网络放不下才掉落，避免 `MatrixPatternStorageBlock` 同族替换时被上游 `onRemove` 跳过），剩余普通仓再按上游规则用升级材料升到 T2/T3；无磁盘仓物品时原样放行上游逻辑。
+- `ae2_pattern_disk.neoecoae.mixins.json`（可选配置，`required: false`）：仅当 `neoecoae` 在场时由 `NeoECOMixinPlugin` 放行，两条混入分别扩展大型集成工作站结构校验以接受本模组样板磁盘总线，以及把工作站控制器的配方结果/中止通知转交本模组供应器（原逻辑写死只认原版接口方块实体）。
 - 同一份混入配置的 `mixins` 列表另有 4 个服务端混入（**主源集**）：`CraftingCpuLogicBatchMixin` 在 `executeCrafting` 的 HEAD 尝试把 CPU 库存里的整批原材料交给实现了 `BatchPatternReceiver` 的供应器（批处理装配室），每次整批交接计 1 次 CPU 操作；`ExecutingCraftingJobBatchMixin`、`TaskProgressAccessMixin`、`ElapsedTimeTrackerAccessMixin` 只暴露任务表、剩余份数与容器计时入口。回退由 `CpuBatchGuards` 统一处理：NEO ECO / 万象构序按所有权查询让路；Thunderbolt、InsaneAE、ae2lt 等会改 CPU 但没有所有权查询口的邻居在场时全局停用本注入；交接前失败回滚 CPU 库存，接收方接下后的记账异常只暂停任务、不回滚材料。混入优先级 500，失效方式同样是 `require = 0` 加 `required: false`。
 - `accesstransformer.cfg` / `mods_accessor.cfg`：访问 AE2 的非公开成员
 
@@ -424,8 +431,9 @@ EAE 大型分子装配室**不做兼容**（含容器变体）：它的矩阵 Pa
 
 - AE2 / GuideME：在 `gradle/libs.versions.toml` 里声明，`compileOnly`（AE2 另加 `accessCompileOnly` 与 `clientCompileOnly`），运行时由整合包提供。
 - JEI / EMI：`clientCompileOnly`，只是编译期 API。AE2WTLib / Jade / Polymorph / IPN 经 maven 或 CurseForge 自动解析，不需要本地 jar。
-- NEO ECO：`compileOnly` / `clientCompileOnly` 与开发运行期都用 CurseForge 发布件 `curse.maven:neo-eco-ae-extension-1460639:10484920`（21.3.2，2026-12-20）。不再需要本地 jar，也没有 `-PecoApiJar` 这类快照开关。本模组在 `mods.toml` 里把它的地板写成 `[21.3.0,)`，原因有两个：大宗压缩链的两个查询从 21.2.12 起随发布件提供（集成层编译期直接调用）；而 21.3.0 把 `ECOStatefulBatchCalculator` 一类非 api 类型搬进 `grid/**`，`ECOFastPathDispatchProvider.Preparation` 的构造器描述符因此改变，批处理装配室的 FastPath 适配器只在新描述符上可解析——旧 ECO 上不是加载期报错，而是派发时 `NoSuchMethodError`。装更旧的 ECO 时整包停在加载阶段（FML 只用 systemMods 构加载列表，报错屏点名这条区间）。21.3.0 整包 1695→1957 个类、715 删 977 增，但 `api.*` 零删除（191→203），本模组绑定的 10 个 api 类型公开签名逐字相同，因此 `src/` 无需改动。运行期 `Neo ECO Prototype` 现为 1.5.8（2026-12-14，CF 10305475），它要求 `[21.3.1,)`，与 ECO 21.3.2 配对；ECO 21.3.2 另把 ae2lt 抬到 `[2.1.5,)`、molecularmanipulator 抬到 `[21.3.1,)`，开发环境已同批升到 ae2lt 2.1.5 / OmniSequence 21.3.1.3 / Applied Enhancements 1.2.4。21.2.11 起 `ECOFastPathFacade` 会经 `ECOParallelCraftingProviders` 发现本模组的适配器（上游 issue #134），批处理装配室的 `long` / `BigInteger` 大批量入口随之生效；21.3.0 又给同一个类加了 `registerFastPath` / `pushForJob` / `ownsJobPush` / `findFastPath`（纯新增，我们没有改用）。
-- 闪电科技 3.0.0 预览线：2026-12-29 开发环境升到 ae2lt 3.0.0-pre-alpha.1 / ae2ltpp 1.2.5-alpha.1 / Thunderbolt Core 2.1.0。ae2lt 3.0.0 的过载供应器新增真空卡，过载样板磁盘供应器经 `OverloadedVacuumCompat` 反射探测补齐槽位与面板（旧版 2.x 不加载新类型）；`mods.toml` 的 ae2lt 上限放到 `[2.1.2,4.0.0)`，因为 FML 把 3.0.0-pre-alpha.1 判在 `[2.1.2,3.0.0)` 外会整包拒载。ECO 21.3.2 的 `ThunderboltPlanningEngineMixin` 仍以 `ThunderboltV2PlanningEngine.createSession` 为目标，在 Thunderbolt 2.1.0 上 mixin 应用失败（上游 main 已修，待 21.3.3 发布），故开发运行期暂摘 ECO 与配套 Prototype 的 `localRuntime`（`neoEcoRuntime = false`，`compileOnly` 仍为 21.3.2）。
+- NEO ECO：`compileOnly` / `clientCompileOnly` 与开发运行期都用 CurseForge 发布件 `curse.maven:neo-eco-ae-extension-1460639:10737229`（21.3.3，2026-12-30）。不再需要本地 jar，也没有 `-PecoApiJar` 这类快照开关。本模组在 `mods.toml` 里把它的地板写成 `[21.3.0,)`，原因有两个：大宗压缩链的两个查询从 21.2.12 起随发布件提供（集成层编译期直接调用）；而 21.3.0 把 `ECOStatefulBatchCalculator` 一类非 api 类型搬进 `grid/**`，`ECOFastPathDispatchProvider.Preparation` 的构造器描述符因此改变，批处理装配室的 FastPath 适配器只在新描述符上可解析——旧 ECO 上不是加载期报错，而是派发时 `NoSuchMethodError`。装更旧的 ECO 时整包停在加载阶段（FML 只用 systemMods 构加载列表，报错屏点名这条区间）。21.3.0 整包 1695→1957 个类、715 删 977 增，但 `api.*` 零删除（191→203），本模组绑定的 10 个 api 类型公开签名逐字相同，因此 `src/` 无需改动。运行期 `Neo ECO Prototype` 现为 1.6.1（2026-12-31，CF 10765948），它要求 `[21.3.3,)`，与 ECO 21.3.3 精确配对；ECO 21.3.2 另把 ae2lt 抬到 `[2.1.5,)`、molecularmanipulator 抬到 `[21.3.1,)`，开发环境已同批升到 ae2lt 2.1.5 / OmniSequence 21.3.1.3 / Applied Enhancements 1.2.4。21.2.11 起 `ECOFastPathFacade` 会经 `ECOParallelCraftingProviders` 发现本模组的适配器（上游 issue #134），批处理装配室的 `long` / `BigInteger` 大批量入口随之生效；21.3.0 又给同一个类加了 `registerFastPath` / `pushForJob` / `ownsJobPush` / `findFastPath`（纯新增，我们没有改用）。ECO 总线与大型集成工作站总线界面已改为 AE 原生界面 JSON，不直接使用 LDLib2；但 ECO 父类签名仍暴露 LDLib2 类型，编译期仍需补 `maven.modrinth:ldlib:KAvbtdoP`（2.2.52）、`dev.vfyjxf:taffy:1.1.5`、`org.appliedenergistics.yoga:yoga:1.0.0` 的 `compileOnly` / `clientCompileOnly`（后两者是 LDlib 2.2.52 jar 内嵌 jarjar 的同一版本，运行期由 `localRuntime` 的 LDlib 提供）。
+- 闪电科技 3.0.0 预览线：2026-12-29 开发环境升到 ae2lt 3.0.0-pre-alpha.1 / ae2ltpp 1.2.5-alpha.1 / Thunderbolt Core 2.1.0。ae2lt 3.0.0 的过载供应器新增真空卡，过载样板磁盘供应器经 `OverloadedVacuumCompat` 反射探测补齐槽位与面板（旧版 2.x 不加载新类型）；`mods.toml` 的 ae2lt 上限放到 `[2.1.2,4.0.0)`，因为 FML 把 3.0.0-pre-alpha.1 判在 `[2.1.2,3.0.0)` 外会整包拒载。ECO 21.3.2 的 `ThunderboltPlanningEngineMixin` 曾以 `ThunderboltV2PlanningEngine.createSession` 为目标而在 Thunderbolt 2.1.0 上混入失败，当时暂摘了 ECO 与配套 Prototype 的 `localRuntime`；2027-01-01 随 ECO 21.3.3（修复「部分 Thunderbolt 版本下启动崩溃」）恢复两段 `localRuntime`，配套 Prototype 同批升到 1.6.1。
+- ExtendedAE：`compileOnly` / `clientCompileOnly` 用 `curse.maven:ex-pattern-provider-892005:9884657`（2.2.44，与开发运行期同一件）及 `io.github.glodblock:Glodium:1.21-2.2-neoforge`，供装配矩阵样板磁盘核心继承普通样板核心参与成型；运行期仍按 `extendedae` 在场门禁注册，缺席时整套方块不出现。
 - ExtendedAE Plus：`compileOnly` / `clientCompileOnly` / 开发运行期都用 CurseForge 发布件 `curse.maven:extendedae-plus-1337639:9677920`（1.6.4.2，2026-11-18）。这个版本带本模组要的终端兼容层接口（`IPatternUploadMenu` / `IPatternUploadTerminal`，1.6.2 没有），并已修掉 1.6.2 与旧 JEI 的 `BookmarkOverlayMixin` 包路径不兼容；它同时把 JEI 可选地板抬到 `[19.64.0.455,)`，所以 2026-12-21 把 `gradle/libs.versions.toml` 的 JEI 抬到 19.64.0.455（先试过最新 19.76.1.484，但 JEI 后继版本移除了 Data Energistics 3.4.0 JEI mixin 依赖的 `RecipeTransferService` 私有 5 参 `transferRecipe`，进世界即崩，故回退到恰好满足地板的版本；GuideME 同步升 21.1.22 以满足 AE2LT 2.1.5 的 `[21.1.22,)` 地板）。不再需要本地 jar；`-PeaePlusJar=<路径>` 保留为应急覆盖。
 - AECS：放到 `libs/ae2cs-1.21.1-1.3.0.jar`，只作运行时。**这份仍是本地件**：CurseForge 的 1.21.1 发布版停在 1.2.1（2026-07-24），Modrinth 有 1.3.0+alpha 预发布（2026-11-18）；本地 1.3.0 保持 9-28 构建未替换（本仓编译期另走 `1.21.1-1.2.1` 的公开类）。
 - InsaneAE：`compileOnly` 与 `localRuntime` 都用 CurseForge 发布件 `curse.maven:insaneae-1627326:10408021`（1.1.5，2026-12-18；2026-12-21 由 1.1.3 升），只取 `quantum` 包的 `BulkCraftingHandler` 与 `BulkCraftingProviderAdapters` 两个类型，引用全在 `integration/insaneae`。2026-11-07 起**常驻开发运行期**（`runClient` / `runServer` 都装），用来实机验证整批派发；它对 AE2 的合成 CPU 有 mixin，而默认环境里 ECO / 万象构序 / 闪电科技同样改派发链路，共存出问题时用 `-PnoInsaneae` 摘掉做对照。注册口从 1.1.3 起才有，装更旧的 InsaneAE 时由 `InsaneAEIntegration.register()` 的 `catch` 让这一项集成安静退场，所以 `mods.toml` 写 `*` 而不是地板。

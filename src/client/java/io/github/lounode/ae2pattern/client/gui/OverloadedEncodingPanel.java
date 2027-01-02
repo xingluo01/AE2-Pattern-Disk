@@ -155,6 +155,7 @@ public class OverloadedEncodingPanel extends DiskEncodingModePanel {
             return false;
         }
         // 点开关只翻「忽略组件」这一位；行的输入/输出去点物品格那条（本档暂无），不是这里。
+        ButtonSound.playClick();
         menu.setOverloadedRow(slot, menu.overloadedRowIsOutput(slot),
                 !menu.overloadedRowIgnoresComponents(slot));
         return true;

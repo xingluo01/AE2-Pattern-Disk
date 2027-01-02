@@ -51,7 +51,7 @@ public class PatternDiskWirelessEncodingTermScreen extends PatternDiskEncodingTe
         // 与父屏同一处理：upgradesPanel 只在首次开屏时建，否则 resize 触发的第二次 init 会重复注册
         // 同名滚动条（upgradeScrollbar）而抛 Duplicate id。
         if (this.upgradesPanel == null) {
-            this.upgradesPanel = addUpgradePanel(widgets, getMenu());
+            this.upgradesPanel = createUpgradePanel();
         }
         super.init();
         // 行数按屏幕实际能放下多少收：不写这一句就恒为默认的 2 行，高屏会白白空着。

@@ -1,0 +1,26 @@
+{
+  "format_version": "1.9.0",
+  "credit": "Copied from NEO ECO AE Extension crafting_pattern_bus",
+  "parent": "block/block",
+  "textures": {
+    "0": "neoecoae:block/crafting/casing",
+    "1": "neoecoae:block/crafting/casing_side",
+    "2": "ae2_pattern_disk:block/eco_fd_pattern_disk_bus_front",
+    "3": "neoecoae:block/crafting/casing_back",
+    "particle": "neoecoae:block/crafting/casing"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 0],
+      "to": [16, 16, 16],
+      "faces": {
+        "north": {"uv": [0, 0, 16, 16], "texture": "#2", "cullface": "north"},
+        "east": {"uv": [0, 0, 16, 16], "texture": "#1", "cullface": "east"},
+        "south": {"uv": [0, 0, 16, 16], "texture": "#3", "cullface": "south"},
+        "west": {"uv": [0, 0, 16, 16], "texture": "#1", "cullface": "west"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#0", "cullface": "up"},
+        "down": {"uv": [0, 0, 16, 16], "texture": "#0", "cullface": "down"}
+      }
+    }
+  ]
+}

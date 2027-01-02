@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "io.github.lounode.ae2pattern.mixin.neoecoae",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "io.github.lounode.ae2pattern.mixin.neoecoae.NeoECOMixinPlugin",
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "mixins": [
+    "ECOLargeIntegratedWorkingStationBlockEntityMixin",
+    "NEIntegratedWorkingStationControllerCalculatorMixin",
+    "PatternCatalogMatchingDiskMixin"
+  ]
+}

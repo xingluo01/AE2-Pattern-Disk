@@ -44,10 +44,15 @@ public class PatternDiskWirelessManagementTermScreen extends PatternDiskManageme
         // WidgetContainer 里注册名为 upgradeScrollbar 的滚动条——第二次注册直接抛
         // IllegalStateException: Duplicate id。所以面板只在首次开屏时建，之后只更新行数。
         if (this.upgradesPanel == null) {
-            this.upgradesPanel = addUpgradePanel(widgets, getMenu());
+            this.upgradesPanel = createUpgradePanel();
         }
         super.init();
-        this.upgradesPanel.setMaxRows(Math.max(2, getVisibleRows()));
+        // 通用终端里只声明两行升级槽，其余槽位由 WTLib 升级面板正常折叠滚动。
+        if (getHost().getItemStack().getItem() instanceof ItemWUT) {
+            this.upgradesPanel.setMaxRows(2);
+        } else {
+            this.upgradesPanel.setMaxRows(Math.max(2, getVisibleRows()));
+        }
         // 切换按钮的位置由父屏那份工具栏清单定（本屏排在第 8 位）。它不能排到末尾：本屏面板只有 221 高，
         // 而按钮步进 22px、起点 y≈3——末位 y≈245 已经在面板下沿之外，AE2LT 在场时还会再追加两枚，
         // 那时切换按钮与它弹出的选择面板一起落到可视区之外，点上去没反应。

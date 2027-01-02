@@ -161,9 +161,8 @@ public final class DiskEncodingHelper {
     public static boolean selectChiselingTierForImport(PatternDiskEncodingTermMenu menu,
             List<List<GenericStack>> chiselingInputs, List<GenericStack> chiselingOutputs) {
         // **所有输入变体 × 所有产物都要试，不能只看第一格**：一个雕凿类别页里同时摆着同一组的不同形状
-        // （普通方块 / 楼梯 / 台阶），也摆着多个候选产物，第一个输入格里的东西未必配得上第一个产物格。
-        // 拿方块去反推台阶时，候选表里根本没有台阶（候选只列同组同形状的），反推必然失败，于是那一页
-        // 就退化成处理档、编出一枚处理样板。配对只认一条事实：输入与产物在 Rechiseled 的候选表里对得上。
+        // （普通方块 / 楼梯 / 台阶）与多个候选产物，第一个输入格里的东西未必配得上第一个产物格。
+        // 现在候选表读取的是整条转换配方的全部目标（全形状、普通/连接两态都算），跨形状反推也能成立。
         for (var variants : chiselingInputs) {
             for (var candidate : variants) {
                 var inputKey = itemOf(candidate);

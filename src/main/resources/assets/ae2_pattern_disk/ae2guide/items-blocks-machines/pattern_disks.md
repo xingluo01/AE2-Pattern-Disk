@@ -38,7 +38,7 @@ Patterns can be written with the [ME Pattern Transferer](pattern_transferer.md),
 
 ## Pattern types
 
-A disk accepts one pattern type only. Crafting, processing, smithing and stonecutting patterns each lock the disk to a matching type; with AdvancedAE installed, its advanced processing pattern locks the disk to a type of its own as well. Rechiseled: Applied Energistics' chiseling pattern does the same - it is neither a crafting nor a processing pattern, so it gets a type of its own too.
+A disk accepts one pattern type only. Crafting, processing, smithing and stonecutting patterns each lock the disk to a matching type; with AdvancedAE installed, its advanced processing pattern locks the disk to a type of its own as well. Rechiseled: Applied Energistics' chiseling pattern does the same - it is neither a crafting nor a processing pattern, so it gets a type of its own too. With AE2 Crystal Science installed, its resonating processing pattern locks a type of its own as well.
 
 The table below shows the main combinations of type and capacity: rows are pattern types and where they
 come from, columns are disk capacities. AE2 Lightning Tech's overloaded patterns are not shown (no preview

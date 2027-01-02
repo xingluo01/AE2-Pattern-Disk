@@ -1,6 +1,7 @@
 package io.github.lounode.ae2pattern.integration.rechiseledae;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
@@ -21,12 +22,13 @@ import com.supermartijn642.rechiseled.api.chiseling.ChiselingRecipeManager;
  * 单独隔开是为了让它们缺席时只有这个类加载失败——调用方在碰它之前先用 ModList 判前置。
  *
  * <p><b>候选怎么来的。</b>Rechiseled 的一条配方是一个「风格组」，组内每条 entry 最多 6 件物品：三个形状
- * （{@code BLOCK / STAIRS / SLAB}）各有普通态与连接材质态。转换只发生在<b>同组 × 同形状 × 同态</b>的子集里，
- * 普通态与连接态之间不能互转（普通梁不会雕成连接梁）——这一点与 Rechiseled 自己的雕凿机器口径一致。</p>
+ * （{@code BLOCK / STAIRS / SLAB}）各有普通态与连接材质态。雕凿机器与 RechiseledAE2 的雕凿样板并不限制
+ * 输入和产物必须同形状或同态：配方匹配只看两件物品是否在同一个（合并后的）组里，数量差由 worth 换算。
+ * 所以这里的候选就是该组 entries 展开后的<b>全部</b>目标物品——每个形状的普通态与连接态都算，只跳过输入
+ * 自己与重复项。客户端与服务端都按 entries 顺序、形状枚举顺序、普通态在连接态之前展开，序号才能对齐。</p>
  *
- * <p>所以输入不是候选表的一部分，而是查询的入口：终端里那个切石输入槽放着什么，就用
- * {@link ChiselingRecipeManager#getRecipeForItem} 找到它所在的组、认出它落在哪个（形状, 态），再列出该组
- * 同一子集里的其余物品。槽里放普通台阶，列出的就全是普通台阶；放连接台阶，列出的就全是连接台阶。</p>
+ * <p>输入不是候选表的一部分，而是查询的入口：终端里那个切石输入槽放着什么，就用
+ * {@link ChiselingRecipeManager#getRecipeForItem} 找到它所在的合并组，再列出组内全部目标。</p>
  *
  * <p><b>配方表要按侧取。</b>Rechiseled 自己维护两份：服务端那份在数据重载时填，客户端那份由它整份同步过来
  * （玩家加入时发一次，重载时再发）。CLIENT 副本在收到之前是空的，拿它会抛
@@ -150,58 +152,30 @@ public final class ChiselingRecipes {
         }
         try {
             var recipe = ChiselingRecipeManager.get(client).getRecipeForItem(input);
-            if (recipe == null) {
+            if (recipe == null || !recipe.contains(input)) {
                 // 这个物品不参与雕凿（没被任何配方收录）。
                 return List.of();
             }
 
-            // 先认出输入落在哪个（形状, 态）。
-            ChiselingBlockShape shape = null;
-            var connecting = false;
-            for (var entry : recipe.entries()) {
-                for (var candidateShape : ChiselingBlockShape.values()) {
-                    var regular = entry.hasRegularItem(candidateShape) ? entry.getRegularItem(candidateShape) : null;
-                    if (regular != null && regular.item() == input) {
-                        shape = candidateShape;
-                        break;
-                    }
-                    var connectingItem = entry.hasConnectingItem(candidateShape)
-                            ? entry.getConnectingItem(candidateShape)
-                            : null;
-                    if (connectingItem != null && connectingItem.item() == input) {
-                        shape = candidateShape;
-                        connecting = true;
-                        break;
-                    }
-                }
-                if (shape != null) {
-                    break;
-                }
-            }
-            if (shape == null) {
-                return List.of();
-            }
-
-            // 再列该组同一子集里的其余物品。上游数据里同一件物品可能被多个 entry 给出，去重后再定序，
-            // 否则两侧的「第 N 项」会在数据略有差异时错位。
+            // 真实地展开这条合并配方里的全部目标：全部 entry × 三个形状 × 普通态/连接态。
+            // 上游数据里同一件物品可能被多个 entry 给出，去重并跳过输入自己，保证两侧「第 N 项」对齐。
             var result = new ArrayList<Candidate>();
+            var seen = new HashSet<Item>();
+            seen.add(input);
             for (var entry : recipe.entries()) {
-                var item = connecting
-                        ? (entry.hasConnectingItem(shape) ? entry.getConnectingItem(shape).item() : null)
-                        : (entry.hasRegularItem(shape) ? entry.getRegularItem(shape).item() : null);
-                if (item == null || item == input) {
-                    // 输入自己也在候选集里，但「雕成自己」没有意义，跳过。
-                    continue;
-                }
-                var duplicate = false;
-                for (var existing : result) {
-                    if (existing.output() == item) {
-                        duplicate = true;
-                        break;
+                for (var shape : ChiselingBlockShape.values()) {
+                    if (entry.hasRegularItem(shape)) {
+                        var regular = entry.getRegularItem(shape);
+                        if (regular != null) {
+                            addCandidate(result, seen, regular.item());
+                        }
                     }
-                }
-                if (!duplicate) {
-                    result.add(new Candidate(item));
+                    if (entry.hasConnectingItem(shape)) {
+                        var connectingItem = entry.getConnectingItem(shape);
+                        if (connectingItem != null) {
+                            addCandidate(result, seen, connectingItem.item());
+                        }
+                    }
                 }
             }
             return result;
@@ -209,6 +183,13 @@ public final class ChiselingRecipes {
             LOGGER.warn("Could not read Rechiseled's chiseling recipes", e);
             return List.of();
         }
+    }
+
+    private static void addCandidate(List<Candidate> result, HashSet<Item> seen, @Nullable Item item) {
+        if (item == null || item == Items.AIR || !seen.add(item)) {
+            return;
+        }
+        result.add(new Candidate(item));
     }
 
     private ChiselingRecipes() {

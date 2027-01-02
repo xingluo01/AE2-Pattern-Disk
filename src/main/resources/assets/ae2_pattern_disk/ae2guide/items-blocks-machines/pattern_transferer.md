@@ -21,14 +21,14 @@ The ME Pattern Transferer moves patterns between encoded patterns and pattern di
 Switch directions with the button in the middle of the GUI (blank pattern on its left, pattern disk base on its right):
 
 - **Export Patterns**: the left side takes pattern disks only, and the right side is output-only. Each exported pattern costs one blank pattern from the ME network; when the network has no blank patterns, nothing is exported and no debt is recorded.
-- **Import Patterns**: the left side takes encoded patterns only, and the right side takes pattern disks only. Which of the three modes below is used decides how the work is done.
+- **Import Patterns**: the left side takes encoded patterns or pattern disks, and the right side takes pattern disks only. Which of the three modes below is used decides how the work is done.
 
 ## Three Modes
 
 The mode switch button appears in the left toolbar while the Import direction is active; click it and pick one of the three modes from the drop-down list:
 
 - **Copy**: the left side holds at most one pattern disk; any other disks can only go on the right. Patterns are copied from the left disk into the right disks, and the source disk keeps its contents.
-- **Transfer**: the left side takes encoded patterns only and the right side takes pattern disks only. Each written pattern returns one blank pattern to the ME network.
+- **Transfer**: the left side takes encoded patterns or pattern disks and the right side takes pattern disks only. Each written encoded pattern returns one blank pattern to the ME network; when the left side holds a pattern disk, its recipes are moved into the right disks, reducing the source disk without returning blank patterns.
 - **Import**: works like Transfer, and also pulls patterns from the network into the right disk; the right side holds at most one pattern disk.
   - When a right disk is locked to a crafting, stonecutting, smithing or chiseling pattern, it pulls encoded patterns of that type from ME storage, and pulls recipes from pattern disks on the network locked to the same type.
   - When a right disk is locked to a processing, advanced processing or overload pattern, it only pulls recipes from pattern disks on the network locked to the same type.

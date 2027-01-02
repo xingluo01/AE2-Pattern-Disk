@@ -1,5 +1,7 @@
 package io.github.lounode.ae2pattern.integration.ae2lt;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 import net.minecraft.core.HolderLookup;
@@ -221,6 +223,55 @@ public final class OverloadPatterns {
                 .getMethod("createOverloadPatternStack", overloadItemType, parsedType, encodedType)
                 .invoke(service, overloadItem, parsed, encoded);
         return stack instanceof ItemStack itemStack ? itemStack : null;
+    }
+
+    /**
+     * 读回过载样板里逐行的组件忽略开关（true = ID_ONLY）。读不到或 API 不匹配时返回 null。
+     */
+    @Nullable
+    public static boolean[] readIgnoredComponents(ItemStack overloadPattern) {
+        if (!ModList.get().isLoaded(MOD_ID) || overloadPattern == null || overloadPattern.isEmpty()) {
+            return null;
+        }
+        try {
+            var overloadItemType = Class.forName(OVERLOAD_ITEM_TYPE);
+            var deferred = Class.forName(MOD_ITEMS_TYPE).getField("OVERLOAD_PATTERN").get(null);
+            var overloadItem = deferred.getClass().getMethod("get").invoke(deferred);
+            if (!overloadItemType.isInstance(overloadItem)) {
+                return null;
+            }
+            var optional = (java.util.Optional<?>) overloadItemType
+                    .getMethod("readEncodedPattern", ItemStack.class)
+                    .invoke(null, overloadPattern);
+            if (optional.isEmpty()) {
+                return null;
+            }
+            var encoded = optional.get();
+            var encodedType = Class.forName(ENCODED_PATTERN_TYPE);
+            var inputSlots = (Collection<?>) encodedType.getMethod("inputSlots").invoke(encoded);
+            var outputSlots = (Collection<?>) encodedType.getMethod("outputSlots").invoke(encoded);
+            var idOnly = Class.forName(MATCH_MODE_TYPE).getMethod("valueOf", String.class)
+                    .invoke(null, "ID_ONLY");
+            var flags = new ArrayList<Boolean>();
+            appendIgnoredFlags(flags, inputSlots, idOnly);
+            appendIgnoredFlags(flags, outputSlots, idOnly);
+            boolean[] result = new boolean[flags.size()];
+            for (int i = 0; i < result.length; i++) {
+                result[i] = flags.get(i);
+            }
+            return result;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            LOGGER.debug("Could not read match modes from an overloaded pattern; falling back to STRICT rows", e);
+            return null;
+        }
+    }
+
+    private static void appendIgnoredFlags(List<Boolean> flags, Collection<?> slots, Object idOnly)
+            throws ReflectiveOperationException {
+        for (var slot : slots) {
+            var matchMode = slot.getClass().getMethod("matchMode").invoke(slot);
+            flags.add(idOnly.equals(matchMode));
+        }
     }
 
     /**

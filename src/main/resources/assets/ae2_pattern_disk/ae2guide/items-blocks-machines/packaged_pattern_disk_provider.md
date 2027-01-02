@@ -9,6 +9,8 @@ item_ids:
 - ae2_pattern_disk:wireless_packaged_pattern_disk_provider
 categories:
 - devices
+required_mods:
+- ae2ltpp
 ---
 
 # Packaged Pattern Disk Provider
@@ -33,6 +35,9 @@ Patterns are ordinary AE2 processing patterns; the packaged logic turns them int
 Disk contents are mirrored into the provider's pattern slots and rebuilt when a disk changes. Breaking the block returns the disks, not copies of the patterns.
 
 ## Toolbar
+
+The configuration buttons sit permanently in a second column floating to the left of the toolbar's
+first column, top-aligned with it and without a toggle:
 
 - **Frequency binding** - the same binding screen as the original.
 - **Auto return** - off or auto.

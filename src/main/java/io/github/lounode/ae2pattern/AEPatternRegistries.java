@@ -40,6 +40,7 @@ import io.github.lounode.ae2pattern.common.block.entity.PatternDiskAssemblerBloc
 import io.github.lounode.ae2pattern.common.block.entity.MarkedPatternDiskProviderBlockEntity;
 import io.github.lounode.ae2pattern.common.block.entity.PatternDiskProviderBlockEntity;
 import io.github.lounode.ae2pattern.common.block.entity.PatternTransfererBlockEntity;
+import io.github.lounode.ae2pattern.common.item.ExtendedPatternDiskProviderUpgradeItem;
 import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
 import io.github.lounode.ae2pattern.integration.ae2wtlib.WirelessPatternDiskTerminalItem;
 import io.github.lounode.ae2pattern.common.menu.assembler.BatchAssemblerMenu;
@@ -209,6 +210,10 @@ public final class AEPatternRegistries {
     public static final DeferredItem<WirelessPatternDiskTerminalItem> ITEM_WIRELESS_CELL_MANAGEMENT_TERMINAL = ITEMS
             .registerItem("wireless_cell_management_terminal", props -> wirelessCellManagementItem());
 
+    /** 样板磁盘供应器升级：物品贴图复用 block 目录下同名贴图。 */
+    public static final DeferredItem<Item> ITEM_EXTENDED_PATTERN_DISK_PROVIDER_UPGRADE = ITEMS
+            .registerItem("extended_pattern_disk_provider_upgrade", ExtendedPatternDiskProviderUpgradeItem::new);
+
     /** Reference to AE2's blank pattern, exposed for the transferer's network return. */
     public static ItemStack blankPattern() {
         return blankPattern(1);
@@ -375,6 +380,12 @@ public final class AEPatternRegistries {
                     builder -> builder.persistent(PatternDiskContents.CODEC)
                             .networkSynchronized(PatternDiskContents.STREAM_CODEC));
 
+    /** 谐振样板磁盘当前选中的盘内槽位（0 起，客户端/服务端共用；缺省为 0）。 */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> RESONATING_DISK_SELECTED_SLOT = COMPONENTS
+            .registerComponentType(
+                    "resonating_disk_selected_slot",
+                    builder -> builder.persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT));
+
     /**
      * 内存卡里随卡携带的供应器设置：阻挡三档、发配倍增、产物抽取，以及标记式设备的选中标记。
      * AE2 的 {@code Settings} 枚举装不下这几项，复制/粘贴只能自带一段组件。
@@ -434,6 +445,7 @@ public final class AEPatternRegistries {
                         output.accept(ITEM_DISK_256K.get());
                         output.accept(ITEM_TRANSFERER.get());
                         output.accept(ITEM_PROVIDER.get());
+                        output.accept(ITEM_EXTENDED_PATTERN_DISK_PROVIDER_UPGRADE.get());
                         // 面板（贴电缆）形态紧跟它的方块形态；自装配那两件再跟在同族的两形态之后。
                         // 自装配只在 AE2 Crystal Science 在场时注册，创造页也跟着它出现。
                         output.accept(ITEM_CABLE_PATTERN_DISK_PROVIDER.get());
@@ -442,6 +454,11 @@ public final class AEPatternRegistries {
                         if (net.neoforged.fml.ModList.get().isLoaded("ae2lt")) {
                             output.accept(io.github.lounode.ae2pattern.integration.ae2lt.overloaded
                                     .OverloadedPatternDiskProviderRegistrations.ITEM.get());
+                            if (io.github.lounode.ae2pattern.integration.ae2lt.matrix
+                                    .Ae2ltMatrixPatternDiskStorageRegistrations.isRegistered()) {
+                                output.accept(io.github.lounode.ae2pattern.integration.ae2lt.matrix
+                                        .Ae2ltMatrixPatternDiskStorageRegistrations.ITEM.get());
+                            }
                         }
                         if (net.neoforged.fml.ModList.get().isLoaded("ae2ltpp")) {
                             output.accept(io.github.lounode.ae2pattern.integration.ae2lt.packaged
@@ -459,6 +476,18 @@ public final class AEPatternRegistries {
                                     .ResonatingPatternDiskProviderRegistrations.ITEM.get());
                             output.accept(io.github.lounode.ae2pattern.integration.ae2cs.resonating
                                     .ResonatingPatternDiskProviderRegistrations.ITEM_PART.get());
+                        }
+                        if (io.github.lounode.ae2pattern.integration.extendedae
+                                .AssemblerMatrixPatternDiskCoreRegistrations.isRegistered()) {
+                            output.accept(io.github.lounode.ae2pattern.integration.extendedae
+                                    .AssemblerMatrixPatternDiskCoreRegistrations.ITEM.get());
+                        }
+                        if (io.github.lounode.ae2pattern.integration.neoecoae
+                                .EcoPatternDiskBusRegistrations.isRegistered()) {
+                            output.accept(io.github.lounode.ae2pattern.integration.neoecoae
+                                    .EcoPatternDiskBusRegistrations.ITEM.get());
+                            output.accept(io.github.lounode.ae2pattern.integration.neoecoae
+                                    .EcoPatternDiskBusRegistrations.LARGE_ITEM.get());
                         }
                         output.accept(ITEM_ASSEMBLER.get());
                         output.accept(ITEM_BATCH_ASSEMBLER.get());
@@ -556,6 +585,8 @@ public final class AEPatternRegistries {
         // 缺席时这里不会触发那些类的加载。
         if (net.neoforged.fml.ModList.get().isLoaded("ae2lt")) {
             io.github.lounode.ae2pattern.integration.ae2lt.overloaded.OverloadedPatternDiskProviderRegistrations
+                    .register(modBus);
+            io.github.lounode.ae2pattern.integration.ae2lt.matrix.Ae2ltMatrixPatternDiskStorageRegistrations
                     .register(modBus);
         }
         if (net.neoforged.fml.ModList.get().isLoaded("ae2ltpp")) {

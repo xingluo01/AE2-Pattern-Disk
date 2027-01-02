@@ -27,6 +27,7 @@ import guideme.PageAnchor;
 
 import appeng.api.behaviors.ContainerItemStrategies;
 import appeng.api.behaviors.EmptyingAction;
+import appeng.api.inventories.InternalInventory;
 import appeng.api.stacks.GenericStack;
 import appeng.client.gui.WidgetContainer;
 import appeng.client.gui.me.common.StackSizeRenderer;
@@ -40,10 +41,13 @@ import appeng.core.localization.ButtonToolTips;
 import appeng.core.network.serverbound.InventoryActionPacket;
 import appeng.helpers.InventoryAction;
 import appeng.menu.SlotSemantics;
+import appeng.menu.slot.AppEngSlot;
 import appeng.parts.encoding.EncodingMode;
 
+import de.mari_023.ae2wtlib.api.gui.ScrollingUpgradesPanel;
+import de.mari_023.ae2wtlib.api.terminal.IUniversalTerminalCapable;
+
 import io.github.lounode.ae2pattern.AEPatternRegistries;
-import io.github.lounode.ae2pattern.client.sort.NaturalSort;
 import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskEncodingTermMenu;
 import io.github.lounode.ae2pattern.client.gui.DiskListPanel.DiskEntry;
 
@@ -54,7 +58,7 @@ import io.github.lounode.ae2pattern.client.gui.DiskListPanel.DiskEntry;
  *   <li>中间 (36,86) 115×66：编码编辑区（4 个模式面板按当前模式切换）</li>
  *   <li>右侧 (163,130) 22×22：配方预输出槽 + 保存按钮 + 空白样板存储槽</li>
  * </ul>
- * 模式切换使用轮换按钮（左侧工具栏），而非右侧标签页。
+ * 模式切换使用常驻模式子按钮（编码 GUI 整体右侧外、网络工具附加面板上方的子界面），而非右侧标签页。
  *
  * <p>类上的 {@code @IPNPlayerSideOnly} 是整理模组（Inventory Profiles Next）给模组作者留的官方注解，
  * 意思是「这个屏幕只整理玩家背包」。不标的话它把本模组的屏幕当「未知容器」——菜单里每一个槽都算可整理
@@ -66,17 +70,11 @@ import io.github.lounode.ae2pattern.client.gui.DiskListPanel.DiskEntry;
  * 会报出屏名。</p>
  */
 @IPNPlayerSideOnly
-public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen<PatternDiskEncodingTermMenu>
-        implements NaturalSort.Provider {
+public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen<PatternDiskEncodingTermMenu> {
 
-    // states.png (16,0,16,8) 与 (208,224,36,20) 两组常量留在屏幕：前者给 init() 的显示开关用，后者给
-    // 构造期的 modeButton.setBackground 用。常规四档与三个额外档的图标已随档位组搬进 EncodingTierWidgets。
     /** NEO ECO 上传按钮的尺寸（neoecoae 的 UploadButton 构造里写死的 18×20）。 */
     static final int NEO_ECO_UPLOAD_BUTTON_WIDTH = 18;
     static final int NEO_ECO_UPLOAD_BUTTON_HEIGHT = 20;
-
-    /** 上传按钮列首个槽距 GUI 底边的距离（改写前手算式里的 173）。 */
-    private static final int NEO_ECO_UPLOAD_BOTTOM_OFFSET = 173;
 
     /** ExtendedAE Plus 上传按钮的尺寸：标准 1.0 缩放下的 16×16（它接在 ECO 按钮正下方，无间隙）。 */
     private static final int EXTENDED_AE_PLUS_UPLOAD_BUTTON_SIZE = 16;
@@ -89,28 +87,17 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
             .texture(ResourceLocation.parse("ae2_pattern_disk:textures/guis/states.png"))
             .src(24, 0, 8, 8);
 
-    // states.png (208,224,36,20) 模式切换按钮背景：左半常态，右半光标选中
-    private static final Blitter BG_MODE_NORMAL = Blitter
-            .texture(ResourceLocation.parse("ae2_pattern_disk:textures/guis/states.png"))
-            .src(208, 224, 18, 20);
-    private static final Blitter BG_MODE_HOVER = Blitter
-            .texture(ResourceLocation.parse("ae2_pattern_disk:textures/guis/states.png"))
-            .src(226, 224, 18, 20);
-
     private final Map<EncodingMode, DiskEncodingModePanel> modePanels = new EnumMap<>(EncodingMode.class);
 
-    /** 高级编码模式面板。它不在 {@link EncodingMode} 里（那个枚举不可扩展），所以单拎一份。 */
-    private final AdvancedEncodingPanel advancedPanel;
+    /** 处理模式衍生窗口面板（只读行表 + 行内高级/过载控制）。 */
+    @Nullable
+    private ProcessingVariantPanel processingVariantPanel;
 
-    /** 雕凿档面板；没装 Rechiseled 或 RechiseledAE2 时为 null（那一档也就不会进轮换）。 */
+    /** 雕凿档面板；没装 Rechiseled 或 RechiseledAE2 时为 null。 */
     @Nullable
     private ChiselingEncodingPanel chiselingPanel;
 
-    /** 过载档面板；没装 AE2 Lightning Tech 时为 null（那一档也就不会进轮换）。 */
-    @Nullable
-    private OverloadedEncodingPanel overloadedPanel;
     private final DiskListPanel diskListPanel;
-    protected final ModeDropdownButton modeButton;
 
     /**
      * 界面右缘外的一列按钮：本模组摆的（NEO ECO 上传）与别人摆的（ExtendedAE Plus 上传只占一个槽）。
@@ -118,12 +105,10 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
      */
     private final RightButtonColumn uploadColumn;
 
-    /**
-     * 附加排序开关：按 mod 排序时出现的二级排序，默认开。按钮贴在 AE2 那枚「排序按」后面，只在
-     * 「按 mod」那一档显示；状态与提示语由 {@link NaturalSortButton} 自己管，本屏只负责把它摆上去、
-     * 每帧转达当前排序档位。
-     */
-    protected NaturalSortButton naturalSortButton;
+    /** 常驻模式子按钮子界面；上传列按它的实际顶边贴靠（样式缺键时为 null）。 */
+    @Nullable
+    private EncodingModePanel encodingModePanel;
+
     private final AETextField miniSearchField;
 
     /** 磁盘列表的搜索框（子屏要给它焦点，或者按自己的布局重新定位时读它）。 */
@@ -134,10 +119,14 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
     /** 无标记磁盘的显示开关；每帧回写状态，否则点下去图标不会变。状态本体在菜单字段（服务端从宿主 logic 回读）。 */
     private StatesToggleButton showUnmarkedButton;
 
-    /** 档位 / 模式控件组：面板可见性、下拉、高亮与提示语的状态与派生都收在它里面。 */
+    /** 档位 / 模式控件组：面板可见性与常驻模式子按钮的状态派生都收在它里面。 */
     private final EncodingTierWidgets tierWidgets;
     /** 磁盘列表控件组：条目、过滤、写盘顺位与点击交互的状态都收在它里面。 */
     private final EncodingDiskListWidgets diskWidgets;
+
+    /** 面板终端复用的 WTLib 滚动升级槽面板；无线子屏走自己的 addUpgradePanel。 */
+    @Nullable
+    private ScrollingUpgradesPanel upgradesPanel;
 
     public PatternDiskEncodingTermScreen(PatternDiskEncodingTermMenu menu, Inventory playerInventory, Component title,
             ScreenStyle style) {
@@ -156,16 +145,13 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
             modePanels.put(mode, panel);
         }
 
-        // 高级编码模式：AE2 的 EncodingMode 没有它，单独挂一份，可见性跟着菜单的 advancedMode。
-        //
-        // 这份控件得出现在会构造本屏幕类的样式文档里（编码终端、管理终端各一份，两个无线版由 include 继承）
-        // —— AE2 对缺失的键不是「不画」，而是在开界面的那一刻抛异常，整个屏幕打不开。
-        // ExtendedAE Plus 的上传子屏继承本类、却带着它自己的样式文档，所以这里容一手：挂不上就算了。
-        this.advancedPanel = new AdvancedEncodingPanel(this, widgets);
+        // 处理模式衍生窗口：贴在左侧工具栏更左边，处理模式下显示；样式文档缺键时降级为不显示。
         try {
-            widgets.add("advancedPanel", this.advancedPanel);
-        } catch (IllegalStateException e) {
-            AELog.debug("Screen style has no 'advancedPanel' widget; the advanced encoding panel is not shown");
+            var panel = new ProcessingVariantPanel(this, modePanels.get(EncodingMode.PROCESSING));
+            widgets.add("processingVariantWindow", panel);
+            this.processingVariantPanel = panel;
+        } catch (Throwable t) {
+            AELog.debug("Could not set up the processing variant window: %s", t.toString());
         }
 
         // 雕凿面板：外观继承切石，但内容建在 Rechiseled 的配方表上，所以它缺席时不挂（那一档也就不出现）。
@@ -176,10 +162,6 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
             // 真装上了面板，它每帧的 setVisible 会在雕凿档里把它重新显示出来。
             setSlotsHidden(AEPatternRegistries.CHISELING_INPUT, true);
         }
-
-        // 过载面板：与雕凿同款的条件挂载。它不占自己的槽位（面板上的行就是编辑区那些槽），
-        // 所以没有上面那段「面板缺席就先把槽藏起来」的顾虑。
-        this.overloadedPanel = createOverloadedPanel(widgets);
 
         // 注册磁盘列表面板（管理终端不要这个面板：它把磁盘铺进自己的表里，复用面板只为共享搜索状态）
         this.diskListPanel = new DiskListPanel();
@@ -201,20 +183,10 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
                 Component.translatable("gui.ae2_pattern_disk.encoding_terminal.disk_search.title")));
         this.miniSearchField.setResponder(text -> diskListPanel.setSearchText(text));
 
-        // 编码模式选择钮（左侧工具栏）：按本体展开一列档位，点其中一个直接切过去——不再循环轮换，
-        // 档位一多那种「点几下才到」的交互就难用了。可选列表每帧现算（哪些档可用要看菜单字段）。
-        this.modeButton = new ModeDropdownButton(
-                this::currentModeIcon,
-                this::modeChoices);
-        this.modeButton.setBackground(BG_MODE_NORMAL, BG_MODE_HOVER);
-        addToLeftToolbar(this.modeButton);
-
         // 右侧上传按钮列：槽**在构造期就登记**——ExtendedAE Plus 在 init 的 TAIL 就来要锚点，那时候屏幕的
         // init() 体还没执行，现填槽就晚了；这里只定几何，控件在 init() 里绑定。
         // （覆写 usesNeoEcoUploadButton() 的子类只返回常量——管理终端 false——构造期调用是安全的。）
         this.uploadColumn = new RightButtonColumn();
-        this.uploadColumn.setBottomOffset(NEO_ECO_UPLOAD_BOTTOM_OFFSET);
-        this.widgets.add("uploadColumn", this.uploadColumn);
         if (usesNeoEcoUploadButton()
                 && io.github.lounode.ae2pattern.client.integration.neoecoae.NeoECOClientIntegration.hasUploadTarget()) {
             this.uploadColumn.reserve(NEO_ECO_UPLOAD_BUTTON_WIDTH, NEO_ECO_UPLOAD_BUTTON_HEIGHT);
@@ -227,13 +199,6 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
         }
         // 提示语每帧回写（它报的是当前所属的配方类型），这里不设死文本。
 
-        // 二级排序开关：贴在 AE2 那三枚排序按钮后面，只在「按 mod」那一档显示（见 updateBeforeRender）。
-        this.naturalSortButton = new NaturalSortButton(() -> {
-            // 比较器换了要重排一遍；updateView 是 AE2 自己换排序档位后走的同一条路。
-            repo.updateView();
-        });
-        addToLeftToolbar(this.naturalSortButton.widget());
-
         // 编码/保存按钮：槽里和网络里都没有空白样板就不必白跑一趟服务端（AE2 原生的编码终端此时也是静默的）。
         var encodeBtn = new ActionButton(appeng.api.config.ActionItems.ENCODE, act -> {
             if (!menu.canEncode()) {
@@ -245,8 +210,18 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
         widgets.add("encodePattern", encodeBtn);
 
         // 两块协作类在控件全部登记后建好：它们只收窄依赖（菜单、具体控件、一个回调），不持有本屏。
-        this.tierWidgets = new EncodingTierWidgets(menu, this.modeButton, this.modePanels,
-                this.advancedPanel, this.chiselingPanel, this.overloadedPanel);
+        this.tierWidgets = new EncodingTierWidgets(menu, this.modePanels,
+                this.chiselingPanel, this.processingVariantPanel);
+        // 常驻模式子按钮子界面：贴在编码 GUI 整体右侧外、网络工具附加面板上方；样式文档缺键时降级为不显示。
+        try {
+            var panel = new EncodingModePanel(this.tierWidgets::modeChoices, this::syncUploadColumnToModePanel);
+            widgets.add("encodingModeWindow", panel);
+            this.encodingModePanel = panel;
+        } catch (Throwable t) {
+            AELog.debug("Could not set up the encoding mode window: %s", t.toString());
+        }
+        // 上传列必须在模式子界面之后登记：populateScreen 按登记顺序解析，上传列要读子界面算好的实际顶边。
+        this.widgets.add("uploadColumn", this.uploadColumn);
         this.diskWidgets = new EncodingDiskListWidgets(menu, this.diskListPanel, this.miniSearchField,
                 this.tierWidgets::currentPatternTypeId);
     }
@@ -282,6 +257,21 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
     }
 
     /**
+     * 让上传列底边贴住编码模式子界面上边界（间隔 -1px）。
+     *
+     * <p>终端高度是 AE2 按行数动态算的（{@code imageHeight} 与底图静态高度不同），上传列距底偏移必须跟着
+     * 子界面顶边走；子界面在 {@code populateScreen} 里算完几何后回调这里，上传列随后登记、重建，EAE+ 在
+     * {@code init} 末尾来取锚点时拿到的就是对齐后的坐标。</p>
+     */
+    private void syncUploadColumnToModePanel() {
+        if (this.encodingModePanel == null || this.uploadColumn.slotCount() == 0) {
+            return;
+        }
+        this.uploadColumn.setBottomOffset(
+                this.encodingModePanel.uploadBottomOffset(this.uploadColumn.totalHeight()));
+    }
+
+    /**
      * 造雕凿面板并挂上。任一前置缺席、或样式文档里没有那一格时返回 null——面板缺席就等于那一档不存在，
      * 这是它的正常降级形态（与高级编码器缺席时高级档不出现同一个口径）。
      *
@@ -306,24 +296,29 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
     }
 
     /**
-     * 过载档面板。与高级面板同款：**无条件**创建（档位可不可用由升级槽里那枚编码器决定，那是每 tick
-     * 算的菜单字段，不是建屏时能定的），样式文档缺键就吞掉、面板不显示。
+     * 给两个面板终端和两个无线终端共用：WTLib 升级面板把列表首槽当作奇点槽；这些终端没有奇点槽，
+     * 放一个空占位槽承接折叠判定，后续 4 个真实升级槽按两行滚动。
      */
-    @Nullable
-    private OverloadedEncodingPanel createOverloadedPanel(WidgetContainer widgets) {
-        try {
-            var panel = new OverloadedEncodingPanel(this, widgets);
-            widgets.add("overloadedPanel", panel);
-            return panel;
-        } catch (Throwable t) {
-            AELog.debug("Could not set up the overloaded encoding panel: %s", t.toString());
-            return null;
-        }
+    protected ScrollingUpgradesPanel createUpgradePanel() {
+        var host = getMenu().getTerminalHost();
+        var slots = new ArrayList<Slot>(getMenu().getSlots(SlotSemantics.UPGRADE));
+        slots.add(0, new AppEngSlot(InternalInventory.empty(), 0));
+        var panel = new ScrollingUpgradesPanel(slots, host, widgets, host::getUpgrades);
+        widgets.add("scrollingUpgrades", panel);
+        return panel;
     }
 
     @Override
     public void init() {
+        // 面板终端复用 WTLib 的滚动升级槽；无线子屏已实现 IUniversalTerminalCapable 并自行挂升级面板，
+        // 这里跳过以免重复注册同名滚动条。首次建好后 resize 只更新行数。
+        if (!(this instanceof IUniversalTerminalCapable) && this.upgradesPanel == null) {
+            this.upgradesPanel = createUpgradePanel();
+        }
         super.init();
+        if (this.upgradesPanel != null) {
+            this.upgradesPanel.setMaxRows(2);
+        }
         // 磁盘搜索栏不抢开局焦点：它是磁盘列表的局部筛子，先看列表再决定要不要搜。
         // （AE2 自己的容器搜索框拿不拿焦点仍由父类决定，本屏不干预。）
         this.miniSearchField.setFocused(false);
@@ -361,10 +356,6 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
     }
 
     /**
-     * 工具栏顺序：附加排序贴着 AE2 那枚「排序按」，本模组自己的模式轮换按钮排到 AE2 自带的之后。
-     * 子屏（管理终端）会再把自家那两枚排到模式轮换之前。
-     */
-    /**
      * 左侧工具栏的清单：顺序即清单顺序，不在清单里的一律隐藏。
      *
      * <p>闪电科技那两枚（频率卡配置、自动连接开关）由上游自己造、自己挂：按 tooltip 定身份
@@ -375,8 +366,8 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
     }
 
     private static final List<String> TOOLBAR = List.of(
-            "guide", "sortBy", "naturalSort", "viewMode", "typeFilter",
-            "sortOrder", "terminalSettings", "terminalStyle", "mode",
+            "guide", "sortBy", "viewMode", "typeFilter",
+            "sortOrder", "terminalSettings", "terminalStyle",
             "terminalSwitch", "frequencyCard", "frequencyAutoConnect");
 
     @Override
@@ -384,12 +375,6 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
         var slot = super.toolbarSlot(button);
         if (slot != null) {
             return slot;
-        }
-        if (button == this.modeButton) {
-            return "mode";
-        }
-        if (this.naturalSortButton != null && button == this.naturalSortButton.widget()) {
-            return "naturalSort";
         }
         if (button instanceof KeyTypeSelectionButton) {
             return "typeFilter";
@@ -424,15 +409,6 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    // 模式钮在构造期绑定的两个方法引用：实现与状态都在档位控件组里，本屏只留这一行转调。
-    private Blitter currentModeIcon() {
-        return tierWidgets.currentModeIcon();
-    }
-
-    private List<ModeDropdownButton.Choice> modeChoices() {
-        return tierWidgets.modeChoices();
-    }
-
     @Override
     protected void updateBeforeRender() {
         super.updateBeforeRender();
@@ -442,22 +418,8 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
             this.showUnmarkedButton.setState(menu.isShowUnmarkedDisks());
         }
 
-        // 附加排序开关：只在「按 mod」时露面（其它档位下它没有意义），提示语里报的是当前状态。
-        if (this.naturalSortButton != null) {
-            this.naturalSortButton.update(getSortBy());
-        }
-
         tierWidgets.updateBeforeRender();
         diskWidgets.updateBeforeRender();
-    }
-
-    /**
-     * 「数值排序」当前是否打开；物品网格的比较器（{@code KeySortersMixin}）只认这一处，
-     * 屏幕一关就跟着失效。子屏（管理终端）共用本屏的开关。
-     */
-    @Override
-    public boolean naturalSortEnabled() {
-        return this.naturalSortButton != null && this.naturalSortButton.isEnabled();
     }
 
     // 以下磁盘列表方法的实现与状态都在 EncodingDiskListWidgets；本屏只保留给子类（管理终端）复用的
@@ -545,12 +507,6 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
      */
     @Override
     public boolean mouseClicked(double xCoord, double yCoord, int btn) {
-        // 展开的模式列表由本屏先接管：工具栏其它按钮与样式面板都排在 children 前面，会把落在它们地盘的
-        // 点击先吃掉——列表压在谁身上都点不中。所以这里先把这一下抢过来，没抢到才让点击照常往下走。
-        if (btn == InputConstants.MOUSE_BUTTON_LEFT && interceptModeMenuClick(xCoord, yCoord)) {
-            return true;
-        }
-
         // 清空后不 return：这一下照旧交给父类，让搜索框拿到焦点（AE2 自己也是这么干的）。
         if (btn == InputConstants.MOUSE_BUTTON_RIGHT && miniSearchField.isMouseOver(xCoord, yCoord)) {
             clearDiskSearch();
@@ -570,45 +526,6 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
         }
 
         return super.mouseClicked(xCoord, yCoord, btn);
-    }
-
-    /**
-     * 展开的模式列表开在 GUI 左侧（工具栏那一列之外），把它报给 JEI 的排除区：物品面板会因此让开，
-     * 而不是盖住列表或被列表盖住。子类（管理终端、无线版、上传屏）共用这一份。
-     *
-     * <p>右侧的上传按钮列（NEO ECO 的 18×20 与 ExtendedAE Plus 接在它下方的 16×16）同样落在 GUI 之外，
-     * 而且 JEI 的默认物品面板就在右边，必须一并报进去。</p>
-     */
-    @Override
-    public List<Rect2i> getExclusionZones() {
-        var zones = super.getExclusionZones();
-        this.modeButton.addExclusionZone(zones);
-        // 右侧上传按钮列不用手算：它作为组合控件进了 widgets，bounds 超出 GUI 时 AE2 会自动报给 JEI。
-        return zones;
-    }
-
-    /**
-     * 把展开的模式列表这一下抢下来（命中则切档并消费）。
-     *
-     * <p>放在父类里给子类共用：命中的判断必须发生在点击被派发给 children 之前，而子类（管理终端）自己覆写
-     * 了 {@link #mouseClicked} 且会在行内直接返回、不调 {@code super}，所以它得在自己的开头先调一次这个。</p>
-     *
-     * @return true 表示这次点击已被模式列表吃掉，调用方应直接返回
-     */
-    protected boolean interceptModeMenuClick(double xCoord, double yCoord) {
-        if (this.modeButton.handleMenuClick(xCoord, yCoord)) {
-            return true;
-        }
-        // 点到了别的地方就收起来。判定的两块必须**分别**查，不能像以前那样拿包络矩形一笔带过：
-        // 列表比按钮宽，包络会连按钮旁边那块背景一起圈进来，鼠标扫过那里本不该有任何反应。
-        // （旧写法把「按钮 ∪ 列表」的外接框既当收合判定又当 tooltip 判定，其结果就是背景也弹提示。）
-        var onButton = this.modeButton.getTooltipArea();
-        var onPanel = this.modeButton.getPanelArea();
-        if (!onButton.contains((int) xCoord, (int) yCoord)
-                && !onPanel.contains((int) xCoord, (int) yCoord)) {
-            this.modeButton.closeMenu();
-        }
-        return false;
     }
 
     /**

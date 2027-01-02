@@ -1,6 +1,7 @@
 package io.github.lounode.ae2pattern.common.menu;
 
 import org.junit.jupiter.api.Test;
+import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
 import io.github.lounode.ae2pattern.common.menu.pattern.DiskMarkRules;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,11 +19,25 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  */
 class DiskMarkRulesCategoryTest {
 
-    /** 崩溃现场：雕凿没有对应的配方类别，必须安静地返回 null，而不是把 null 送进枚举 switch。 */
+    /** 雕凿标记写的是雕凿页真实类别 id，且旧版 {@code #mode:chiseling} 仍归到同一个类别、同一个样板类型。 */
     @Test
-    void chiselingMarkHasNoCategory() {
-        assertNull(DiskMarkRules.categoryIdOfMark(DiskMarkRules.CHISELING_MARK),
-                "雕凿标记不在 EncodingMode 里，反查模式得到 null；这个 null 绝不能流进 categoryForMode");
+    void chiselingMarkResolvesToRealCategory() {
+        assertEquals(DiskMarkRules.CHISELING_CATEGORY_ID,
+                DiskMarkRules.categoryIdOfMark(DiskMarkRules.CHISELING_MARK));
+        assertEquals(DiskMarkRules.CHISELING_CATEGORY_ID,
+                DiskMarkRules.categoryIdOfMark(DiskMarkRules.LEGACY_CHISELING_MARK),
+                "旧盘上的 #mode:chiseling 仍要兼容识别");
+        assertEquals(PatternDiskItem.CHISELING_PATTERN,
+                DiskMarkRules.patternTypeForMark(DiskMarkRules.CHISELING_MARK));
+        assertEquals(PatternDiskItem.CHISELING_PATTERN,
+                DiskMarkRules.patternTypeForMark(DiskMarkRules.LEGACY_CHISELING_MARK));
+    }
+
+    /** 原本雕凿曾不在 EncodingMode 里：它必须安静地返回类别而不是把 null 送进枚举 switch。 */
+    @Test
+    void chiselingCategoryNeverFlowsNullIntoModeSwitch() {
+        assertEquals("rechiseled:chiseling",
+                DiskMarkRules.categoryIdOfMark(DiskMarkRules.LEGACY_CHISELING_MARK));
     }
 
     /** 同理，任何认不出的模式名（玩家手写 {@code #mode:xyz}）都不能崩。 */

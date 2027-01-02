@@ -16,7 +16,7 @@ import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskManagementTer
  * 「每一个按钮都被重置」——这正是这条包存在的理由。</p>
  */
 public record TerminalViewStatePayload(boolean hideEmptySlots, long selectedSerial,
-        io.github.lounode.ae2pattern.common.menu.pattern.DiskEncodingLogic.SearchScope searchScope, boolean naturalSort)
+        io.github.lounode.ae2pattern.common.menu.pattern.DiskEncodingLogic.SearchScope searchScope)
         implements CustomPacketPayload {
 
     public static final Type<TerminalViewStatePayload> TYPE = new Type<>(
@@ -34,7 +34,6 @@ public record TerminalViewStatePayload(boolean hideEmptySlots, long selectedSeri
         data.writeBoolean(this.hideEmptySlots);
         data.writeLong(this.selectedSerial);
         data.writeUtf(this.searchScope.name());
-        data.writeBoolean(this.naturalSort);
     }
 
     public static TerminalViewStatePayload decode(RegistryFriendlyByteBuf data) {
@@ -46,12 +45,12 @@ public record TerminalViewStatePayload(boolean hideEmptySlots, long selectedSeri
         } catch (IllegalArgumentException ignored) {
             // 协议错配时回落默认档，不让一个坏包把连接带崩。
         }
-        return new TerminalViewStatePayload(hideEmptySlots, selectedSerial, searchScope, data.readBoolean());
+        return new TerminalViewStatePayload(hideEmptySlots, selectedSerial, searchScope);
     }
 
     public void handleOnServer(Player player) {
         if (player.containerMenu instanceof PatternDiskManagementTermMenu menu) {
-            menu.applyViewState(this.hideEmptySlots, this.selectedSerial, this.searchScope, this.naturalSort);
+            menu.applyViewState(this.hideEmptySlots, this.selectedSerial, this.searchScope);
         }
     }
 }

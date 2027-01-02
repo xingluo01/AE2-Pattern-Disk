@@ -2,7 +2,6 @@ package io.github.lounode.ae2pattern.client.sort;
 
 import java.util.Comparator;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -10,32 +9,32 @@ import net.minecraft.world.item.ItemStack;
 import appeng.api.config.SortDir;
 import appeng.api.stacks.AEKey;
 
+import io.github.lounode.ae2pattern.config.AEPDConfig;
+
 /**
- * 「数值排序」——按 mod 排序时出现的二级排序口径，以及它在当前屏幕上的开关状态。
+ * 「附加排序」——按 mod 排序时套用的二级排序口径，以及它是否开启。开关在客户端配置
+ * ({@code config/ae2_pattern_disk-client.toml} 的 {@code additional_sort.enabled})，不再挂在某个屏幕上。
  *
  * <p>默认的按 mod 排序在组内比的是名字的字符串（于是 {@code 16k} 排在 {@code 1k} 前面）；打开附加排序后，
  * 组内先按 {@link SortTiers} 里配置的阶层序（基础 &lt; 高级 &lt; 精英…），同阶再按
- * {@link NumericSeries} 的数值序（哪类名字进这一层同样在配置里用正则给定），容量与编号才排得对。开关只认本模组自己那两个终端（
- * {@link Provider}），AE2 自己的终端不受影响。</p>
- *
- * <p>状态挂在屏幕上而不是全局静态字段：屏幕关掉即失效，不会把上一个终端的选择留给下一个终端。</p>
+ * {@link NumericSeries} 的数值序（哪类名字进这一层同样在配置里用正则给定），容量与编号才排得对。开启后对任何
+ * AE 界面里按 mod 排序生效（包括 AE2 自己的终端），且跨屏、跨重启持久生效。</p>
  *
  * <p>命名：代码里仍叫 {@code naturalSort}（“自然序开关”），界面上与语言键里叫「附加排序」——
  * 它同时开的是三层（阶层序 + 去数字分组 + 组内数值序），叫附加排序更贴实情；两者指同一件事。</p>
  */
 public final class NaturalSort {
 
-    /** 打开着的屏幕是否开着「数值排序」。本模组两个终端实现它，mixin 只认它们。 */
-    public interface Provider {
-        boolean naturalSortEnabled();
-    }
-
     private NaturalSort() {
     }
 
-    /** 当前打开的屏幕要不要数值排序；不是本模组的终端（或没开屏）一律不要。 */
-    public static boolean activeOnCurrentScreen() {
-        return Minecraft.getInstance().screen instanceof Provider provider && provider.naturalSortEnabled();
+    /** 客户端配置里的附加排序总开关；配置还没加载时按默认开启处理。 */
+    public static boolean isEnabled() {
+        try {
+            return AEPDConfig.ADDITIONAL_SORT_ENABLED.get();
+        } catch (Throwable unavailable) {
+            return true;
+        }
     }
 
     /**

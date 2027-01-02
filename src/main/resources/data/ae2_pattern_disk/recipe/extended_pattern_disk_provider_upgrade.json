@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "ae2:capacity_card" },
+    { "tag": "c:ingots" }
+  ],
+  "result": {
+    "count": 1,
+    "id": "ae2_pattern_disk:extended_pattern_disk_provider_upgrade"
+  }
+}

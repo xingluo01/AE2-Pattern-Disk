@@ -15,7 +15,6 @@ import net.minecraft.world.inventory.Slot;
 
 import guideme.PageAnchor;
 
-import appeng.api.config.ActionItems;
 import appeng.api.config.LockCraftingMode;
 import appeng.api.config.Settings;
 import appeng.api.config.YesNo;
@@ -24,7 +23,6 @@ import appeng.client.gui.AEBaseScreen;
 import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.style.StyleManager;
-import appeng.client.gui.widgets.ActionButton;
 import appeng.client.gui.widgets.SettingToggleButton;
 import appeng.client.gui.widgets.ServerSettingToggleButton;
 import appeng.client.gui.widgets.ToggleButton;
@@ -55,9 +53,11 @@ public abstract class LightningProviderScreen<M extends PatternDiskProviderMenu>
 
     private final SettingToggleButton<LockCraftingMode> lockCraftingModeButton;
     private final ToggleButton showInPatternAccessTerminalButton;
-    private final ActionButton lightningOverviewButton;
-    private final LightningOverviewPanel overviewPanel;
+    private final LightningSubButtonColumn subButtonColumn;
     private final LockReasonWidget lockReason;
+    /** 左侧工具栏第一列的首枚按钮：第二列常驻按钮靠它定位，构造期由 {@link #addToolbarButton} 记下。 */
+    @Nullable
+    private Button leftToolbarAnchor;
 
     protected LightningProviderScreen(M menu, Inventory playerInventory, Component title) {
         this(menu, playerInventory, title,
@@ -81,10 +81,7 @@ public abstract class LightningProviderScreen<M extends PatternDiskProviderMenu>
                 GuiText.PatternAccessTerminalHint.text(),
                 btn -> selectNextPatternProviderMode());
 
-        this.lightningOverviewButton = new ActionButton(ActionItems.TERMINAL_SETTINGS,
-                btn -> toggleOverviewPanel());
-        this.lightningOverviewButton.setMessage(Component.translatable("gui.ae2_pattern_disk.lightning.overview"));
-        this.overviewPanel = new LightningOverviewPanel(this.lightningOverviewButton);
+        this.subButtonColumn = new LightningSubButtonColumn();
 
         this.widgets.addOpenPriorityButton();
 
@@ -100,23 +97,23 @@ public abstract class LightningProviderScreen<M extends PatternDiskProviderMenu>
     /** 子类在这里挂闪电科技的按钮，最后调用 {@link #addCommonToolbarButtons()}。 */
     protected abstract void addLightningToolbar();
 
+    /** 加到左侧工具栏第一列，并记住首枚按钮给第二列定位。 */
+    protected final <B extends Button> B addToolbarButton(B button) {
+        if (this.leftToolbarAnchor == null) {
+            this.leftToolbarAnchor = button;
+        }
+        return this.addToLeftToolbar(button);
+    }
+
+    /** 加到左侧工具栏第二列：常驻浮在第一列左边，不需要展开开关。 */
+    protected final void addSubButton(Button button) {
+        this.subButtonColumn.add(button);
+    }
+
     /** 样板磁盘供应器的左侧工具栏以此收尾：通用锁定与终端显示按钮排在设备专属按钮之后。 */
     protected final void addCommonToolbarButtons() {
-        this.addToLeftToolbar(this.lockCraftingModeButton);
-        this.addToLeftToolbar(this.showInPatternAccessTerminalButton);
-    }
-
-    /** 「额外配置」按钮：所有闪电科技新增按钮都收进它的展开面板。 */
-    protected final ActionButton getLightningOverviewButton() {
-        return this.lightningOverviewButton;
-    }
-
-    protected final void addOverviewSubButton(Button button) {
-        this.overviewPanel.add(button);
-    }
-
-    private void toggleOverviewPanel() {
-        this.overviewPanel.toggle();
+        this.addToolbarButton(this.lockCraftingModeButton);
+        this.addToolbarButton(this.showInPatternAccessTerminalButton);
     }
 
     protected List<Component> getCompatibleUpgrades() {
@@ -152,7 +149,12 @@ public abstract class LightningProviderScreen<M extends PatternDiskProviderMenu>
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
         super.render(guiGraphics, mouseX, mouseY, partialTicks);
-        List<Component> tooltip = this.overviewPanel.render(guiGraphics, this.height, mouseX, mouseY, partialTicks);
+        var anchor = this.leftToolbarAnchor;
+        if (anchor == null) {
+            return;
+        }
+        List<Component> tooltip = this.subButtonColumn.render(guiGraphics, anchor.getX(), this.topPos, this.height,
+                mouseX, mouseY, partialTicks);
         if (tooltip != null && !tooltip.isEmpty()) {
             this.drawTooltipWithHeader(guiGraphics, mouseX, mouseY, tooltip);
         }
@@ -160,7 +162,9 @@ public abstract class LightningProviderScreen<M extends PatternDiskProviderMenu>
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (this.overviewPanel.mouseClicked(mouseX, mouseY, button, this.height)) {
+        var anchor = this.leftToolbarAnchor;
+        if (anchor != null && this.subButtonColumn.mouseClicked(mouseX, mouseY, button,
+                anchor.getX(), this.topPos, this.height)) {
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
@@ -169,9 +173,12 @@ public abstract class LightningProviderScreen<M extends PatternDiskProviderMenu>
     @Override
     public List<Rect2i> getExclusionZones() {
         var zones = super.getExclusionZones();
-        var panelArea = this.overviewPanel.getArea(this.height);
-        if (panelArea != null) {
-            zones.add(panelArea);
+        var anchor = this.leftToolbarAnchor;
+        if (anchor != null) {
+            var columnArea = this.subButtonColumn.getArea(anchor.getX(), this.topPos, this.height);
+            if (columnArea != null) {
+                zones.add(columnArea);
+            }
         }
         return zones;
     }

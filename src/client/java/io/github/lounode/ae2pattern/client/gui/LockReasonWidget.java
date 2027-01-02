@@ -12,14 +12,18 @@ import net.minecraft.util.Mth;
 import appeng.api.client.AEKeyRendering;
 import appeng.api.config.LockCraftingMode;
 import appeng.api.stacks.AmountFormat;
+import appeng.api.stacks.GenericStack;
 import appeng.client.Point;
 import appeng.client.gui.ICompositeWidget;
 import appeng.client.gui.Icon;
 import appeng.client.gui.Tooltip;
 import appeng.core.localization.GuiText;
 import appeng.core.localization.InGameTooltip;
+import appeng.menu.implementations.PatternProviderMenu;
 
 import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskProviderMenu;
+
+import java.util.function.Supplier;
 
 /**
  * Shows why crafting is currently locked, next to the lock-crafting toggle of the provider GUI.
@@ -32,14 +36,24 @@ import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskProviderMenu;
  */
 public class LockReasonWidget implements ICompositeWidget {
 
-    private final PatternDiskProviderMenu menu;
+    private final Supplier<LockCraftingMode> lockReason;
+    private final Supplier<GenericStack> unlockStack;
 
     private boolean visible;
     private int x;
     private int y;
 
     public LockReasonWidget(PatternDiskProviderMenu menu) {
-        this.menu = menu;
+        this(menu::getCraftingLockedReason, menu::getUnlockStack);
+    }
+
+    public LockReasonWidget(PatternProviderMenu menu) {
+        this(menu::getCraftingLockedReason, menu::getUnlockStack);
+    }
+
+    private LockReasonWidget(Supplier<LockCraftingMode> lockReason, Supplier<GenericStack> unlockStack) {
+        this.lockReason = lockReason;
+        this.unlockStack = unlockStack;
     }
 
     public void setVisible(boolean visible) {
@@ -71,7 +85,7 @@ public class LockReasonWidget implements ICompositeWidget {
     public void drawForegroundLayer(GuiGraphics guiGraphics, Rect2i bounds, Point mouse) {
         Icon icon;
         Component lockStatusText;
-        if (menu.getCraftingLockedReason() == LockCraftingMode.NONE) {
+        if (lockReason.get() == LockCraftingMode.NONE) {
             icon = Icon.UNLOCKED;
             lockStatusText = GuiText.CraftingLockIsUnlocked.text()
                     .setStyle(Style.EMPTY.withColor(Mth.color(125 / 255f, 169 / 255f, 210 / 255f)));
@@ -88,13 +102,13 @@ public class LockReasonWidget implements ICompositeWidget {
     @Nullable
     @Override
     public Tooltip getTooltip(int mouseX, int mouseY) {
-        var tooltip = switch (menu.getCraftingLockedReason()) {
+        var tooltip = switch (lockReason.get()) {
             case NONE -> null;
             case LOCK_UNTIL_PULSE -> InGameTooltip.CraftingLockedUntilPulse.text();
             case LOCK_WHILE_HIGH -> InGameTooltip.CraftingLockedByRedstoneSignal.text();
             case LOCK_WHILE_LOW -> InGameTooltip.CraftingLockedByLackOfRedstoneSignal.text();
             case LOCK_UNTIL_RESULT -> {
-                var stack = menu.getUnlockStack();
+                var stack = unlockStack.get();
                 Component stackName;
                 Component stackAmount;
                 if (stack != null) {

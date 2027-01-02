@@ -46,6 +46,8 @@ The pattern disk page's type table uses the 35 images under `ae2_pattern_disk/ae
 
 Guide image references must not go up more directory levels than the page has, since relative paths are resolved against the page id - and that id is language-neutral, the `_zh_cn/` directory only supplies a translated copy of the same page. Use a path relative to the guide content root instead, such as `/assets/pattern_disk_types/pattern_disk_crafting_1k.png` - the leading slash only takes the reference out of page-relative resolution, and GuideME itself prefixes the content root (`ae2guide`), so it never depends on the depth of the containing page.
 
+Compatibility pages declare `required_mods` in their frontmatter; the **Guide Mod Integration** companion (`guide_mod_integration`, bundled into this mod through JarJar) removes such pages from GuideME entirely while a required mod is absent, so missing compatibility items never surface as guide errors. Index entries for those pages are wrapped in GuideME's `<OptionalSection modId="...">` so the index stays link-safe with or without the companion mod.
+
 ## Dependencies
 
 Declared in `neoforge.mods.toml`. Ranges are the load-time bounds; the version each one is compiled

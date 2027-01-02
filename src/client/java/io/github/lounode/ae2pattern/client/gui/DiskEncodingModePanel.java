@@ -41,6 +41,14 @@ public abstract class DiskEncodingModePanel implements ICompositeWidget {
         y = position.getY();
     }
 
+    public int getX() {
+        return x;
+    }
+
+    public int getY() {
+        return y;
+    }
+
     @Override
     public void setSize(int width, int height) {
         // 样式文档没写 width/height 时 Gson 留 0，那会把边界缩没、拖放直接失效，所以只对正值生效。

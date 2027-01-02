@@ -80,6 +80,10 @@ final class CellToolbar {
             BooleanSupplier handlingRightClick) {
     }
 
+    /** 本模组那份 states.png（工具栏图标与按钮底都从它切）。 */
+    private static final ResourceLocation STATES = ResourceLocation
+            .parse("ae2_pattern_disk:textures/guis/states.png");
+
     /** 「标记收藏」的图标（states.png 16,48）。 */
     private static final Blitter ICON_MARK_BOOKMARKS = states(16, 48);
 
@@ -89,16 +93,14 @@ final class CellToolbar {
     /** 「压缩统一管理」的图标（states.png 80,48）。 */
     private static final Blitter ICON_ECO_BULK_CONSOLIDATE = states(80, 48);
 
-    /** 「快捷标记」的图标：项目内 states.png 96,48，不是 ae2 那份。 */
-    private static final Blitter ICON_QUICK_MARK = states(96, 48);
+    /** 「快捷标记」的小按钮图标：项目内 states.png 64,8 的 8x8 小格（自带边框，不另铺按钮底）。 */
+    private static final Blitter ICON_QUICK_MARK = states(64, 8, 8, 8);
 
     /** 「物质聚合模式」三档的图标，从左到右：虚空 / 物质球 / 奇点（states.png 一条 48x16）。序号就是模式的枚举序号。
      * 固定三格：EAE 将来加第四档时图标会重复最后一格（提示语仍按枚举名取键，不会指错人）——那时补一格贴图即可。 */
     private static final Blitter[] ICON_VOID_MODES = { states(0, 80), states(16, 80), states(32, 80) };
 
     /** 工具栏按钮底（18x20，与 AE2 自家那几枚同款），常态 / 光标选中。 */
-    private static final ResourceLocation STATES = ResourceLocation
-            .parse("ae2_pattern_disk:textures/guis/states.png");
     private static final Blitter BUTTON_BG_NORMAL = Blitter.texture(STATES).src(208, 224, 18, 20);
     private static final Blitter BUTTON_BG_HOVER = Blitter.texture(STATES).src(226, 224, 18, 20);
 
@@ -205,7 +207,8 @@ final class CellToolbar {
         order.add(this.markBookmarksButton);
 
         this.quickMarkButton = new StatesIconButton(() -> ICON_QUICK_MARK, this::onQuickMarkPressed);
-        this.quickMarkButton.setBackground(BUTTON_BG_NORMAL, BUTTON_BG_HOVER);
+        this.quickMarkButton.setHalfSize(true);
+        this.quickMarkButton.setPressAnimation(false);
         this.quickMarkButton.setTooltip(List.of(
                 Component.translatable("gui.ae2_pattern_disk.cell_management_terminal.quick_mark"),
                 Component.translatable("gui.ae2_pattern_disk.cell_management_terminal.quick_mark.desc"),
@@ -213,7 +216,6 @@ final class CellToolbar {
                 Component.translatable("gui.ae2_pattern_disk.cell_management_terminal.mark_target_eco"),
                 Component.translatable("gui.ae2_pattern_disk.cell_management_terminal.mark_target_bigger")));
         this.quickMarkButton.setVisibility(false);
-        order.add(this.quickMarkButton);
 
         this.voidModeButton = new StatesIconButton(this::voidModeIcon, this::onVoidModePressed);
         this.voidModeButton.setBackground(BUTTON_BG_NORMAL, BUTTON_BG_HOVER);
@@ -225,6 +227,11 @@ final class CellToolbar {
     /** 上栏顺序：与建按钮的顺序一致，屏幕照它逐个 {@code addToLeftToolbar}。 */
     List<Button> buttons() {
         return this.buttons;
+    }
+
+    /** 快捷标记小按钮：不随左侧工具栏排位，由样式文档的 {@code widgets.quickMark} 绑定坐标。 */
+    StatesIconButton quickMarkButton() {
+        return this.quickMarkButton;
     }
 
     /** 本屏的按钮身份：清单里的名字只在这里给出；认不出返回 null。 */
@@ -241,9 +248,6 @@ final class CellToolbar {
         }
         if (button == this.markBookmarksButton) {
             return "markBookmarks";
-        }
-        if (button == this.quickMarkButton) {
-            return "quickMark";
         }
         if (button == this.voidModeButton) {
             return "voidMode";
@@ -512,7 +516,11 @@ final class CellToolbar {
 
     /** 本模组那份 states.png 里的一格：16x16，坐标即 UV。 */
     private static Blitter states(int u, int v) {
-        return Blitter.texture(net.minecraft.resources.ResourceLocation
-                .parse("ae2_pattern_disk:textures/guis/states.png")).src(u, v, 16, 16);
+        return states(u, v, 16, 16);
+    }
+
+    /** 本模组那份 states.png 里的一格：宽高显式给出（8x8 小按钮用）。 */
+    private static Blitter states(int u, int v, int w, int h) {
+        return Blitter.texture(STATES).src(u, v, w, h);
     }
 }

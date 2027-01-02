@@ -38,6 +38,7 @@ import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
 import io.github.lounode.ae2pattern.common.menu.AbstractPatternDiskTermMenu;
 import io.github.lounode.ae2pattern.common.menu.IPatternDiskTerminalHost;
 import io.github.lounode.ae2pattern.integration.advancedae.AdvPatternSupport;
+import io.github.lounode.ae2pattern.integration.ae2cs.ResonatingPatterns;
 import io.github.lounode.ae2pattern.integration.ae2lt.OverloadPatterns;
 import io.github.lounode.ae2pattern.integration.rechiseledae.ChiselingPatternEncoder;
 import io.github.lounode.ae2pattern.integration.rechiseledae.ChiselingRecipes;
@@ -87,6 +88,7 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
     protected static final String ACTION_SET_ADVANCED_SIDE = "setAdvancedSide";
     protected static final String ACTION_SET_OVERLOADED_MODE = "setOverloadedMode";
     protected static final String ACTION_SET_OVERLOADED_ROW = "setOverloadedRow";
+    protected static final String ACTION_SET_PROCESSING_VARIANT = "setProcessingVariant";
 
     /**
      * 客户端侧：最近一次从 EMI/JEI 导入的配方类别 id。绑定标记时优先用它——它才是「这是一台什么
@@ -189,6 +191,13 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
     @GuiSync(105)
     public int networkBlankPatternCount;
 
+    /** 处理模式衍生窗口：当前是否选择谐振类型。 */
+    @GuiSync(106)
+    public boolean resonatingMode;
+    /** AE2 Crystal Science 谐振样板是否可用（已加载且物品已注册）。 */
+    @GuiSync(107)
+    public boolean resonatingModeAvailable;
+
     private final List<RecipeHolder<StonecutterRecipe>> stonecuttingRecipes = new java.util.ArrayList<>();
 
     protected void updateStonecuttingRecipes() {
@@ -221,15 +230,7 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
 
     /** 每个输入槽分配的面序号；-1 = 相邻。客户端与服务端都读它。 */
     public int advancedSideAt(int slot) {
-        var parts = this.advancedSides.isEmpty() ? new String[0] : this.advancedSides.split(",");
-        if (slot < 0 || slot >= parts.length) {
-            return -1;
-        }
-        try {
-            return Integer.parseInt(parts[slot].trim());
-        } catch (NumberFormatException e) {
-            return -1;
-        }
+        return ProcessingVariantSupport.advancedSideAt(this.advancedSides, slot);
     }
 
     /** 是否停在高级编码模式（供编码路径判断要不要编成高级处理样板）。 */
@@ -237,26 +238,122 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
         return this.advancedMode;
     }
 
+    public ProcessingVariantSupport.ProcessingVariant getCurrentProcessingVariant() {
+        return ProcessingVariantSupport.variantOf(this.advancedMode, this.overloadedMode, this.resonatingMode);
+    }
+
+    public List<ProcessingVariantSupport.DerivedRow> derivedProcessingRows() {
+        return ProcessingVariantSupport.deriveRows(encodedInputsInv, encodedOutputsInv);
+    }
+
+    /** 在衍生窗口里选择处理样板类型；四种类型互斥，选择普通处理即关闭高级/过载/谐振。 */
+    public void selectProcessingVariant(ProcessingVariantSupport.ProcessingVariant variant) {
+        if (isClientSide()) {
+            applyVariantLocal(variant);
+            sendClientAction(ACTION_SET_PROCESSING_VARIANT, variant.name());
+            return;
+        }
+        applyVariantServer(variant);
+    }
+
+    public void handleProcessingVariantAction(String name) {
+        ProcessingVariantSupport.ProcessingVariant variant;
+        try {
+            variant = ProcessingVariantSupport.ProcessingVariant.valueOf(name);
+        } catch (IllegalArgumentException | NullPointerException e) {
+            variant = ProcessingVariantSupport.ProcessingVariant.REGULAR;
+        }
+        applyVariantServer(variant);
+    }
+
+    public void closeProcessingVariants() {
+        if (getCurrentProcessingVariant() != ProcessingVariantSupport.ProcessingVariant.REGULAR) {
+            selectProcessingVariant(ProcessingVariantSupport.ProcessingVariant.REGULAR);
+        }
+    }
+
+    private boolean variantAvailable(ProcessingVariantSupport.ProcessingVariant variant) {
+        return switch (variant) {
+            case REGULAR -> true;
+            case ADVANCED -> this.advancedModeAvailable;
+            case OVERLOADED -> this.overloadedModeAvailable;
+            case RESONATING -> this.resonatingModeAvailable;
+        };
+    }
+
+    private void applyVariantLocal(ProcessingVariantSupport.ProcessingVariant variant) {
+        if (variant != ProcessingVariantSupport.ProcessingVariant.REGULAR && !variantAvailable(variant)) {
+            return;
+        }
+        this.advancedMode = variant == ProcessingVariantSupport.ProcessingVariant.ADVANCED;
+        this.overloadedMode = variant == ProcessingVariantSupport.ProcessingVariant.OVERLOADED;
+        this.resonatingMode = variant == ProcessingVariantSupport.ProcessingVariant.RESONATING;
+    }
+
+    private void applyVariantServer(ProcessingVariantSupport.ProcessingVariant variant) {
+        if (variant != ProcessingVariantSupport.ProcessingVariant.REGULAR && !variantAvailable(variant)) {
+            variant = ProcessingVariantSupport.ProcessingVariant.REGULAR;
+        }
+        this.advancedMode = variant == ProcessingVariantSupport.ProcessingVariant.ADVANCED;
+        this.overloadedMode = variant == ProcessingVariantSupport.ProcessingVariant.OVERLOADED;
+        this.resonatingMode = variant == ProcessingVariantSupport.ProcessingVariant.RESONATING;
+        this.encodingLogic.setAdvancedMode(this.advancedMode);
+        this.encodingLogic.setOverloadedMode(this.overloadedMode);
+        this.encodingLogic.setResonatingMode(this.resonatingMode);
+        if (variant == ProcessingVariantSupport.ProcessingVariant.REGULAR) {
+            return;
+        }
+        ensureProcessingMode();
+        if (ProcessingVariantSupport.isGridEmpty(encodedInputsInv, encodedOutputsInv)) {
+            var details = PatternDetailsHelper.decodePattern(dock().encoded(), getPlayer().level());
+            if (ProcessingVariantSupport.isProcessingLike(details)) {
+                seedProcessingGridFromPattern(details, variant);
+            }
+        }
+    }
+
+    private void ensureProcessingMode() {
+        if (this.mode != EncodingMode.PROCESSING) {
+            this.mode = EncodingMode.PROCESSING;
+            this.encodingLogic.setMode(EncodingMode.PROCESSING);
+        }
+    }
+
     public void setOverloadedMode(boolean on) {
         if (isClientSide()) {
-            // 客户端只换自己的显示状态：要摆进编辑区的那些物得由服务端从样板里摊（那是世界数据）。
-            this.overloadedMode = on;
-            this.overloadedSides = "";
-            this.overloadedMatchModes = "";
-            sendClientAction(ACTION_SET_OVERLOADED_MODE, on);
+            if (on) {
+                selectProcessingVariant(ProcessingVariantSupport.ProcessingVariant.OVERLOADED);
+            } else if (this.overloadedMode) {
+                this.overloadedMode = false;
+                sendClientAction(ACTION_SET_OVERLOADED_MODE, false);
+            }
             return;
         }
-        this.overloadedMode = on;
-        // 两张表先清：每次进档都重新从输出栏那张样板摊一遍，不做跨次残留。
-        this.overloadedSides = "";
-        this.overloadedMatchModes = "";
-        this.encodingLogic.setOverloadedMode(on);
-        this.encodingLogic.setOverloadedSides("");
-        this.encodingLogic.setOverloadedMatchModes("");
-        if (!on) {
+        if (on) {
+            applyVariantServer(ProcessingVariantSupport.ProcessingVariant.OVERLOADED);
+        } else {
+            this.overloadedMode = false;
+            this.encodingLogic.setOverloadedMode(false);
+        }
+    }
+
+    public void setResonatingMode(boolean on) {
+        if (isClientSide()) {
+            if (on) {
+                selectProcessingVariant(ProcessingVariantSupport.ProcessingVariant.RESONATING);
+            } else if (this.resonatingMode) {
+                applyVariantLocal(ProcessingVariantSupport.ProcessingVariant.REGULAR);
+                sendClientAction(ACTION_SET_PROCESSING_VARIANT,
+                        ProcessingVariantSupport.ProcessingVariant.REGULAR.name());
+            }
             return;
         }
-        seedOverloadedRowsFromPattern();
+        if (on) {
+            applyVariantServer(ProcessingVariantSupport.ProcessingVariant.RESONATING);
+        } else {
+            this.resonatingMode = false;
+            this.encodingLogic.setResonatingMode(false);
+        }
     }
 
     // ---- 档位跟随样板输出栏 ----
@@ -340,23 +437,22 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
             }
             return;
         }
+        var details = PatternDetailsHelper.decodePattern(dock().encoded(), getPlayer().level());
         if (PatternDiskItem.ADVANCED_PROCESSING_PATTERN.equals(patternTypeId)) {
             if (this.advancedModeAvailable) {
-                if (!this.advancedMode) {
-                    closeExtraTiers();
-                }
-                // 与雕凿档同理：setAdvancedMode(true) 自己会从输出栏那张样板重新摊一遍输入输出与方向表，
-                // 所以已经在档时也要再调一次。
-                setAdvancedMode(true);
+                activateVariantFromPattern(ProcessingVariantSupport.ProcessingVariant.ADVANCED, details);
             }
             return;
         }
         if (PatternDiskItem.OVERLOAD_PATTERN.equals(patternTypeId)) {
             if (this.overloadedModeAvailable) {
-                if (!this.overloadedMode) {
-                    closeExtraTiers();
-                }
-                setOverloadedMode(true);
+                activateVariantFromPattern(ProcessingVariantSupport.ProcessingVariant.OVERLOADED, details);
+            }
+            return;
+        }
+        if (PatternDiskItem.RESONATING_PATTERN.equals(patternTypeId)) {
+            if (this.resonatingModeAvailable) {
+                activateVariantFromPattern(ProcessingVariantSupport.ProcessingVariant.RESONATING, details);
             }
             return;
         }
@@ -364,21 +460,30 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
         if (mode == null) {
             return;   // 认不出的类型（万象等）不动。
         }
-        // 常规档与额外档是并列的：切过去之前**一律**先关掉三个额外档，这一步不跟「mode 是否变化」挂钩
-        // ——人在高级档、放进去的却是合成样板时 mode 本来就等于 CRAFTING，不关的话屏幕会继续停在高级档，
-        // 而那正是本功能要消除的「面板与槽里那枚样板对不上」。
+        // 常规档与额外档是并列的：切过去之前**一律**先关掉所有额外档。
         closeExtraTiers();
         if (mode != this.mode) {
             setMode(mode);
         }
     }
 
-    /**
-     * 关掉三个并列的额外档。
-     *
-     * <p>与客户端侧 {@code DiskEncodingHelper.closeExtraTiers} 同口径；那一个在 client 源集里，
-     * 菜单（common）用不了，所以这里自己一份——它只碰菜单字段与 logic。</p>
-     */
+    /** 由输出栏那枚已编码样板切到对应的处理变体，并把样板内容摊进编辑区。 */
+    private void activateVariantFromPattern(ProcessingVariantSupport.ProcessingVariant variant,
+            @Nullable IPatternDetails details) {
+        closeExtraTiers();
+        ensureProcessingMode();
+        this.advancedMode = variant == ProcessingVariantSupport.ProcessingVariant.ADVANCED;
+        this.overloadedMode = variant == ProcessingVariantSupport.ProcessingVariant.OVERLOADED;
+        this.resonatingMode = variant == ProcessingVariantSupport.ProcessingVariant.RESONATING;
+        this.encodingLogic.setAdvancedMode(this.advancedMode);
+        this.encodingLogic.setOverloadedMode(this.overloadedMode);
+        this.encodingLogic.setResonatingMode(this.resonatingMode);
+        if (ProcessingVariantSupport.isProcessingLike(details)) {
+            seedProcessingGridFromPattern(details, variant);
+        }
+    }
+
+    /** 关闭所有额外档与处理变体。 */
     private void closeExtraTiers() {
         if (this.advancedMode) {
             setAdvancedMode(false);
@@ -388,6 +493,9 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
         }
         if (this.overloadedMode) {
             setOverloadedMode(false);
+        }
+        if (this.resonatingMode) {
+            setResonatingMode(false);
         }
     }
 
@@ -415,78 +523,20 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
     }
 
     /**
-     * 进过载档时从输出栏那张样板摊一行。
-     *
-     * <p>与高级档不同的一点是：**输出产物也要摊进编辑区**，因为过载档的每一行就是一个物品，得由玩家
-     * 自己说它是输入还是输出。摊进来的行里输入在前、输出在后，后者直接标成「输出」——那是主产物
-     * 的定义所在，不标的话默认会当成一个输入项。</p>
-     *
-     * <p>输出栏空着或不是可解码的样板时直接返回：玩家常常先切进来、再往输出栏放东西，那是正常路径。</p>
+     * 把已编码处理样板的输入输出摊回编辑区，并按变体恢复附加信息（高级方向 / 过载匹配模式）。
      */
-    private void seedOverloadedRowsFromPattern() {
-        var details = PatternDetailsHelper.decodePattern(dock().encoded(), getPlayer().level());
-        if (details == null) {
-            return;
-        }
-        encodedInputsInv.clear();
-        var sides = new StringBuilder();
-        var modes = new StringBuilder();
-        var row = 0;
-        // 输入优先取「实际材料表」（getSparseInputs 给的是每格真正用到的那个，而不是候选模板），
-        // 只有 AE2 自己的处理样板公开了这个视图；其余样板退回候选表的第一项。
-        //
-        // 两张表各自逐项摊，不按下标互相索引：同一物品占两格时 getSparseInputs 比 getInputs 长
-        // （后者已按 key 合并成一条），拿后者的下标去查前者会错位，顺带把每行的数量也带偏。
-        var inputs = new ArrayList<GenericStack>();
-        if (details instanceof AEProcessingPattern processing) {
-            for (var stack : processing.getSparseInputs()) {
-                if (stack != null && stack.what() != null) {
-                    inputs.add(stack);
-                }
-            }
-        } else {
-            for (var input : details.getInputs()) {
-                var stack = firstCandidate(input);
-                if (stack != null && stack.what() != null) {
-                    inputs.add(stack);
-                }
-            }
-        }
-        var outputs = new ArrayList<GenericStack>();
-        for (var output : details.getOutputs()) {
-            if (output != null && output.what() != null) {
-                outputs.add(output);
-            }
-        }
-        // 输入在前、输出在后，两段合计超过编辑区容量时整表放弃：过载档的编码要的是一份完整行表，按行截断
-        // 会把排在最后的输出（含主产物）悄悄丢掉，那比不摊更糟。行表清空后编码路径会按「没东西可编」提示。
-        if (inputs.size() + outputs.size() > encodedInputsInv.size()) {
+    private void seedProcessingGridFromPattern(IPatternDetails details, ProcessingVariantSupport.ProcessingVariant variant) {
+        ProcessingVariantSupport.fillGrid(encodedInputsInv, encodedOutputsInv, details);
+        if (variant == ProcessingVariantSupport.ProcessingVariant.ADVANCED) {
+            var sides = ProcessingVariantSupport.advancedSidesString(details, encodedInputsInv);
+            this.advancedSides = sides == null ? "" : sides;
+        } else if (variant == ProcessingVariantSupport.ProcessingVariant.OVERLOADED) {
             this.overloadedSides = "";
-            this.overloadedMatchModes = "";
+            var flags = OverloadPatterns.readIgnoredComponents(dock().encoded());
+            this.overloadedMatchModes = ProcessingVariantSupport.flagsString(flags);
             this.encodingLogic.setOverloadedSides(this.overloadedSides);
             this.encodingLogic.setOverloadedMatchModes(this.overloadedMatchModes);
-            return;
         }
-        for (var stack : inputs) {
-            encodedInputsInv.setStack(row, stack);
-            row = EncodingFlags.appendRow(sides, modes, row, false);
-        }
-        for (var stack : outputs) {
-            encodedInputsInv.setStack(row, stack);
-            // 标成输出：主产物就在这一批里，不标的话编码时会把它当成又一个输入项。
-            row = EncodingFlags.appendRow(sides, modes, row, true);
-        }
-        this.overloadedSides = sides.toString();
-        this.overloadedMatchModes = modes.toString();
-        this.encodingLogic.setOverloadedSides(this.overloadedSides);
-        this.encodingLogic.setOverloadedMatchModes(this.overloadedMatchModes);
-    }
-
-    /** 一个输入格的候选表里挑第一个；一格多个候选时挑不准，挑一个总比空着强（玩家可自己改编辑区）。 */
-    @Nullable
-    private static GenericStack firstCandidate(IPatternDetails.IInput input) {
-        var candidates = input.getPossibleInputs();
-        return candidates.length == 0 ? null : candidates[0];
     }
 
     /** 是否停在过载编码模式（供编码路径判断要不要编成过载样板）。 */
@@ -494,9 +544,15 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
         return this.overloadedMode;
     }
 
-    /** 过载档第 row 行是输出还是输入。没写过的行按输入算。 */
+    /** 是否停在谐振编码模式。 */
+    public boolean isResonatingMode() {
+        return this.resonatingMode;
+    }
+
+    /** 过载档第 row 行是输出还是输入：行表输入在前输出在后，按折叠后的有效行算。 */
     public boolean overloadedRowIsOutput(int row) {
-        return EncodingFlags.flagAt(this.overloadedSides, row);
+        var rows = derivedProcessingRows();
+        return row >= 0 && row < rows.size() && rows.get(row).output();
     }
 
     /** 过载档第 row 行是否忽略组件匹配。没写过的行按不忽略算——也就是开关的默认态。 */
@@ -516,7 +572,7 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
      */
     public void setOverloadedRow(int row, boolean output, boolean ignoreComponents) {
         // 上界也要查：行号来自客户端，越界会把那张 0/1 表撑成一条没有意义的长串（并照样写进存档）。
-        if (row < 0 || row >= encodedInputsInv.size()) {
+        if (row < 0 || row >= derivedProcessingRows().size()) {
             return;
         }
         if (isClientSide()) {
@@ -639,80 +695,34 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
             sendClientAction(ACTION_SET_CHISELING_MODE, on);
             return;
         }
+        if (on) {
+            closeProcessingVariants();
+        }
         this.chiselingMode = on;
         this.encodingLogic.setChiselingMode(on);
     }
 
     /**
-     * 切换高级编码模式。进去时把输出栏那张样板的原材料拦进编辑区、方向归零；出来时只关开关。
+     * 切换高级编码模式。
      *
-     * <p>不把方向写回任何样板：它只在点「编写样板」那一刻并进去（见
-     * {@link PatternEncodingLogic#encodeProcessingPattern()}）。所以进出模式不会破坏输出栏里那张样板。</p>
-     *
-     * <p>接受**普通处理样板**：它就是「玩家已经编好的样板」，而高级化的意思正是给它的每个输入补一个接入
-     * 面。要求先有一张高级样板会变成一个悖论——那样板本来就是这条路要产出的东西。</p>
+     * <p>与旧版不同：现在选择类型只切开关，不再清空或覆盖编辑区；需要从输出栏样板回填时由
+     * {@link #activateVariantFromPattern} 或空编辑区场景显式调用。</p>
      */
     public void setAdvancedMode(boolean on) {
         if (isClientSide()) {
-            // 客户端只换自己的显示状态：那几格原材料得由服务端从样板里摊（那是世界数据）。
-            this.advancedMode = on;
-            this.advancedSides = "";
-            sendClientAction(ACTION_SET_ADVANCED_MODE, on);
-            return;
-        }
-        this.advancedMode = on;
-        this.advancedSides = "";
-        // 权威值写进 logic（与 mode 同处）：它们一起回答「当前在哪一档」，得跟着终端走。
-        this.encodingLogic.setAdvancedMode(on);
-        if (!on) {
-            return;
-        }
-        var details = PatternDetailsHelper.decodePattern(dock().encoded(), getPlayer().level());
-        // 普通处理样板与高级样板都得收：前者是「玩家已编好、想给它补面」的那张，后者是「回来改面」的那张。
-        // 注意两者**不是**同一个类——AE2 的是 AEProcessingPattern，AdvancedAE 的 AdvProcessingPattern 只
-        // 实现 IPatternDetails，所以不能只判 AE2 那个类。
-        var isPlainProcessing = details instanceof AEProcessingPattern;
-        var isAdvanced = AdvPatternSupport.isEditable(details);
-        if (!isPlainProcessing && !isAdvanced) {
-            // 输出栏里没有可编辑的处理样板：停在空面板上。
-            // 不回滚模式：玩家常常是先切进来、再往输出栏放样板。
-            return;
-        }
-        // 输入从样板的「实际材料表」读，而不是从 getInputs()：后者给的是每格的候选模板，倍数与替代品都在
-        // 里面。高级样板走 AdvancedAE 的接口，普通处理样板直接读 AE2 自己那一份（getSparseInputs 是 public）。
-        var inputs = isAdvanced
-                ? AdvPatternSupport.sparseInputs(details)
-                : ((AEProcessingPattern) details).getSparseInputs();
-        if (inputs == null) {
-            return;
-        }
-        encodedInputsInv.clear();
-        for (int i = 0; i < inputs.size() && i < encodedInputsInv.size(); i++) {
-            encodedInputsInv.setStack(i, inputs.get(i));
-        }
-        // 输出也要摊：编码路径要求首个输出非空（那是「主产物」的定义），空着必定编不出来。
-        // 高级模式下 PROCESSING_OUTPUTS 槽是藏起来的，玩家也补不了，所以必须在这里给全。
-        encodedOutputsInv.clear();
-        var outputs = details.getOutputs();
-        for (int i = 0; i < outputs.size() && i < encodedOutputsInv.size(); i++) {
-            encodedOutputsInv.setStack(i, outputs.get(i));
-        }
-
-        // 把样板已有的面读回来。玩家进来常常是「看一眼再改一格」，不播种的话面板会把每一行都显示成
-        // 「相邻」，那时点「编写样板」就把原有的面按 NULLDIR 写回去——配置被静默丢掉，还会顺着写盘落进磁盘。
-        // 只有高级样板有这张表；普通处理样板没有面可读，保持全 -1。
-        var existing = AdvPatternSupport.directionMap(details);
-        if (existing != null && !existing.isEmpty()) {
-            var builder = new StringBuilder();
-            for (int i = 0; i < encodedInputsInv.size(); i++) {
-                if (i > 0) {
-                    builder.append(',');
-                }
-                var key = encodedInputsInv.getKey(i);
-                var direction = key == null ? null : existing.get(key);
-                builder.append(direction == null ? -1 : direction.ordinal());
+            if (on) {
+                selectProcessingVariant(ProcessingVariantSupport.ProcessingVariant.ADVANCED);
+            } else if (this.advancedMode) {
+                this.advancedMode = false;
+                sendClientAction(ACTION_SET_ADVANCED_MODE, false);
             }
-            this.advancedSides = builder.toString();
+            return;
+        }
+        if (on) {
+            applyVariantServer(ProcessingVariantSupport.ProcessingVariant.ADVANCED);
+        } else {
+            this.advancedMode = false;
+            this.encodingLogic.setAdvancedMode(false);
         }
     }
 
@@ -728,25 +738,10 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
         }
     }
 
-    /** 改本次编辑的方向表；样板一个字节也不动。 */
+    /** 改本次编辑的方向表；样板一个字节也不动。同 key 的多个输入槽一起更新，与按 key 合并的方向表一致。 */
     protected void applyAdvancedSide(int input, int side) {
-        if (input < 0) {
-            return;
-        }
-        var size = Math.max(input + 1, encodedInputsInv.size());
-        var sides = new int[size];
-        for (int i = 0; i < size; i++) {
-            sides[i] = advancedSideAt(i);
-        }
-        sides[input] = side;
-        var out = new StringBuilder();
-        for (int value : sides) {
-            if (out.length() > 0) {
-                out.append(',');
-            }
-            out.append(value);
-        }
-        this.advancedSides = out.toString();
+        this.advancedSides = ProcessingVariantSupport.withAdvancedSide(
+                encodedInputsInv, this.advancedSides, input, side);
     }
 
 
@@ -761,6 +756,7 @@ public abstract class EncodingTierMenuState extends AbstractPatternDiskTermMenu 
             sendClientAction(ACTION_SET_MODE, mode);
         } else {
             this.mode = mode;
+            this.encodingLogic.setMode(mode);
         }
     }
 

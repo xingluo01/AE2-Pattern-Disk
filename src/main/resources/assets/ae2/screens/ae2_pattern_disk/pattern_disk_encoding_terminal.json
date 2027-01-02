@@ -199,8 +199,13 @@
    }
   }
  },
- "widgets": {
+ "widgets": {
+  "upgrades": {"left": -9999, "top": -9999},
   "uploadColumn": {"left": 0, "top": 0, "width": 0, "height": 0},
+  "encodingModeWindow": {"left": 0, "top": 0, "width": 0, "height": 0},
+  "processingVariantWindow": {"left": 0, "top": 0, "width": 0, "height": 0},
+  "scrollingUpgrades": {"right": 2, "top": 0},
+  "upgradeScrollbar": {"right": -17, "top": 6},
   "modePanel0": {
    "left": 36,
    "bottom": 165,

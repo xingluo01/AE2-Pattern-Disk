@@ -28,7 +28,7 @@ import io.github.lounode.ae2pattern.common.pattern.TransferMode;
  * <ul>
  *   <li>倒出：左侧只放样板磁盘，右侧仅可取出（禁止放入）；</li>
  *   <li>复制：左侧只放样板磁盘且最多一张，右侧只放样板磁盘；</li>
- *   <li>转存：左侧只放编码样板，右侧只放样板磁盘；</li>
+ *   <li>转存：左侧放编码样板或样板磁盘，右侧只放样板磁盘；</li>
  *   <li>导入：左侧只放编码样板，右侧只放样板磁盘且最多一张；</li>
  *   <li>底部空样板输出槽始终只收空白样板。</li>
  * </ul>
@@ -87,6 +87,9 @@ public final class TransferSlotRules {
                     return false;
                 }
                 return !hasPatternDiskOnLeft(inventory, slot);
+            }
+            if (mode == TransferMode.TRANSFER) {
+                return isPatternDisk(stack) || PatternClassifier.isEncodedPatternStack(stack);
             }
             return PatternClassifier.isEncodedPatternStack(stack);
         }

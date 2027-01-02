@@ -23,9 +23,8 @@ import io.github.lounode.ae2pattern.integration.ae2lt.overloaded.OverloadedPatte
 import io.github.lounode.ae2pattern.integration.ae2lt.overloaded.OverloadedVacuumCompat;
 
 /**
- * 过载样板磁盘供应器的屏幕：布局与样板磁盘供应器相同。左侧工具栏按样板磁盘供应器的次序，
- * 只留三态阻挡与「额外配置」按钮在最前，闪电科技其余按钮都收进「额外配置」展开面板。
- * 输入过滤在高级设置子页里。
+ * 过载样板磁盘供应器的屏幕：布局与样板磁盘供应器相同。左侧工具栏分两列：第一列只留阻挡模式与通用按钮，
+ * 闪电科技其余配置按钮常驻在左侧第二列（不需要展开开关）。输入过滤在高级设置子页里。
  *
  * <p>tooltip 统一两行：第一行标题，第二行当前状态或简要描述。</p>
  */
@@ -101,18 +100,17 @@ public class OverloadedPatternDiskProviderScreen
 
     @Override
     protected void addLightningToolbar() {
-        addToLeftToolbar(this.blockingModeButton);
-        addToLeftToolbar(getLightningOverviewButton());
+        addToolbarButton(this.blockingModeButton);
 
-        // 子按钮顺序对齐上游过载样板供应器的额外按钮顺序（分页按钮本体不适用于磁盘供应器）。
+        // 第二列常驻按钮：顺序对齐上游过载样板供应器的额外按钮顺序（分页按钮本体不适用于磁盘供应器）。
         if (this.vacuumButton != null) {
-            addOverviewSubButton(this.vacuumButton);
+            addSubButton(this.vacuumButton);
         }
-        addOverviewSubButton(this.frequencyButton);
-        addOverviewSubButton(this.autoReturnButton);
-        addOverviewSubButton(this.modeButton);
-        addOverviewSubButton(this.adaptiveBatchButton);
-        addOverviewSubButton(this.advancedSettingsButton);
+        addSubButton(this.frequencyButton);
+        addSubButton(this.autoReturnButton);
+        addSubButton(this.modeButton);
+        addSubButton(this.adaptiveBatchButton);
+        addSubButton(this.advancedSettingsButton);
 
         addCommonToolbarButtons();
     }

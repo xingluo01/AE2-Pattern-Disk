@@ -7,11 +7,12 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 /**
  * 模组配置。
  *
- * <p>三项是纯客户端视图设置：附加排序的层级词表、附加排序最后那层数值序的名字门槛，以及导入 ECO 大型
- * 集成工作站配方时多个升级卡里优先选哪一个（决定磁盘标记的前缀）。它们只影响客户端，不改变任何服务端行为，
- * 所以按 {@code CLIENT} 类型注册——服务端不加载这份文件，也不会随网络同步（每个玩家的偏好本来就该各管各的）。</p>
+ * <p>四项是纯客户端视图设置：附加排序总开关、附加排序的层级词表、附加排序最后那层数值序的名字门槛，以及
+ * 导入 ECO 大型集成工作站配方时多个升级卡里优先选哪一个（决定磁盘标记的前缀）。它们只影响客户端，不改变任何
+ * 服务端行为，所以按 {@code CLIENT} 类型注册——服务端不加载这份文件，也不会随网络同步（每个玩家的偏好本来就
+ * 该各管各的）。</p>
  *
- * <p>第四项是聊天栏消息开关：客户端自己显示的那些（预检提示，以及服务端发「键 + 参数」的包、由客户端决定
+ * <p>第五项是聊天栏消息开关：客户端自己显示的那些（预检提示，以及服务端发「键 + 参数」的包、由客户端决定
  * 显不显示的回执）。这些开关归客户端，玩家在任何服务器上都能自己关；服务端直接往聊天栏发的那些在
  * {@link AEPDCommonConfig} 里，两边的消息键一一对得上。</p>
  *
@@ -20,6 +21,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class AEPDConfig {
 
     public static final ModConfigSpec CLIENT_SPEC;
+    public static final ModConfigSpec.BooleanValue ADDITIONAL_SORT_ENABLED;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> ADDITIONAL_SORT_TIERS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> ADDITIONAL_SORT_NUMERIC_REGEX;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> ECO_WORKSTATION_MARK_PRIORITY;
@@ -80,6 +82,21 @@ public final class AEPDConfig {
         ChatMessageSwitches.section(builder, "chat_messages.cell_management_terminal");
         ChatMessageSwitches.section(builder, "chat_messages.cell_management_terminal.notice");
         ChatMessageSwitches.section(builder, "chat_messages.notice");
+
+        builder.comment(
+                "Master switch for the additional sort.",
+                "",
+                "When on, the additional sort is applied persistently to every AE screen that sorts by",
+                "mod (not only this mod's terminals): items are ordered by mod -> tier word -> name",
+                "without digits -> numeric value. It is a client-side preference, so each player",
+                "keeps their own setting and it stays in effect across screens and game restarts.",
+                "",
+                "Turn it off here to return to AE2's plain two-level mod then name order.",
+                "The tier word table and the numeric-name gate below only apply while this is on.",
+                "",
+                "Changes take effect the next time a screen sorts; no restart needed.");
+        builder.translation("ae2_pattern_disk.configuration.additional_sort.enabled");
+        ADDITIONAL_SORT_ENABLED = builder.define("additional_sort.enabled", true);
 
         builder.comment(
                 "Tier groups for the additional sort; only used when the additional sort is on and the",

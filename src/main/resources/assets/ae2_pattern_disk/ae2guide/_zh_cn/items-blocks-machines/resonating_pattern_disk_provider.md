@@ -9,6 +9,8 @@ item_ids:
 - ae2_pattern_disk:cable_resonating_pattern_disk_provider
 categories:
 - devices
+required_mods:
+- ae2cs
 ---
 
 # 谐振ME样板磁盘供应器

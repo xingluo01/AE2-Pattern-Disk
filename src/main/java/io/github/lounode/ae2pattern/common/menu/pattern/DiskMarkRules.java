@@ -19,9 +19,9 @@ import io.github.lounode.ae2pattern.common.item.PatternDiskItem;
  * <p>磁盘名清洗是服务端侧的收紧：改包客户端可以送任意长、含格式码的串，而名字要写进物品组件。上限与
  * 原版铁砧一致。</p>
  *
- * <p><b>已知行为（不是缺陷）</b>：{@code #mode:} 这一支只覆盖 AE2 的四个常规档与雕凿（雕凿的常量直接写在这里）；
- * <b>高级档没有专属标记</b>，它继承「进入高级档之前那个常规档」的标记。这是已知行为，
- * 后续审查不必当新问题报。</p>
+ * <p><b>已知行为（不是缺陷）</b>：{@code #mode:} 这一支覆盖 AE2 的四个常规档（雕凿用雕凿页真实类别标记，旧盘上的
+ * {@code #mode:chiseling} 仍兼容）；<b>高级档没有专属标记</b>，它继承「进入高级档之前那个常规档」的标记。
+ * 这是已知行为，后续审查不必当新问题报。</p>
  */
 public final class DiskMarkRules {
 
@@ -29,15 +29,20 @@ public final class DiskMarkRules {
     public static final int MAX_DISK_NAME_LENGTH = 50;
 
     /**
-     * 雕凿档的标记。
+     * 雕凿页在配方查看器里的真实类别 id（Rechiseled 的雕凿配方类别）。
      *
-     * <p>雕凿不在 {@link EncodingMode} 里（那个枚举不可扩展）也不对应任何配方类别，所以它的标记是一个
-     * 写死的模式标记——雕凿样板记的是「把谁雕成谁」，跟配方类别无关。写法与 {@link #modeMarkId} 同构，
-     * 显示时走 {@code ae2_pattern_disk.mark.mode.<名>} 那一套翻译。</p>
+     * <p>雕凿不在 {@link EncodingMode} 里，但 Rechiseled 的雕凿页有自己稳定的配方类别 id；磁盘标记直接写它的
+     * {@code #<类别 id>} 形式，显示时就能经 EMI/JEI 类别表落到雕凿页的真实标题。</p>
      */
-    public static final String CHISELING_MARK = "#mode:chiseling";
+    public static final String CHISELING_CATEGORY_ID = "rechiseled:chiseling";
 
-    /** {@link #CHISELING_MARK} 里 {@code #mode:} 之后那一段，显示与识别都用它。 */
+    /** 雕凿档的标记：雕凿页的真实配方类别 id。 */
+    public static final String CHISELING_MARK = "#" + CHISELING_CATEGORY_ID;
+
+    /** 旧版雕凿写进磁盘的固定模式标记，仅用于兼容旧盘的反查与显示。 */
+    public static final String LEGACY_CHISELING_MARK = "#mode:chiseling";
+
+    /** {@link #LEGACY_CHISELING_MARK} 里 {@code #mode:} 之后那一段，旧盘识别仍用它。 */
     public static final String CHISELING_MARK_NAME = "chiseling";
 
     /** {@link #modeMarkId} 里 {@code #} 之后那一段。 */
@@ -70,11 +75,10 @@ public final class DiskMarkRules {
      * <p>两种写法都认：导入配方写下的 {@code #<配方类别>} 原样就是类别，手动编码写下的
      * {@code #mode:<模式>} 先归一到该模式对应的规范类别（与显示、搜索同一套锚点）。</p>
      *
-     * <p><b>返回 null 的三种情况都必须走这一句判空，不能把模式名反查的结果直接喂给
-     * {@link #categoryForMode}</b>：那是对枚举做 switch，编译成 {@code mode.ordinal()}，喂 null 就是
-     * NPE。三种情况是——不是 {@code #} 开头（玩家自写的文本）、雕凿（它不在 {@link EncodingMode} 里，
-     * 只有这里写死的模式名）、以及处理档（{@link #categoryForMode} 对它本来就返回 null，因为不同机器
-     * 各有各的类别）。</p>
+     * <p><b>返回 null 的情况都必须走这一句判空，不能把模式名反查的结果直接喂给
+     * {@link #categoryForMode}</b>：那是对枚举做 switch，编译成 {@code mode.ordinal()}，喂 null 就是 NPE。
+     * 例如玩家手写的未知模式名、以及本来就没有唯一类别的处理档（{@link #categoryForMode} 对它返回 null，
+     * 因为不同机器各有各的类别）。旧版雕凿的 {@code #mode:chiseling} 在这里归到真实雕凿类别。</p>
      */
     @Nullable
     public static String categoryIdOfMark(@Nullable String mark) {
@@ -85,7 +89,11 @@ public final class DiskMarkRules {
         if (!body.startsWith(MODE_MARK_PREFIX)) {
             return body;
         }
-        var mode = modeForMarkName(body.substring(MODE_MARK_PREFIX.length()));
+        var modeName = body.substring(MODE_MARK_PREFIX.length());
+        if (CHISELING_MARK_NAME.equalsIgnoreCase(modeName)) {
+            return CHISELING_CATEGORY_ID;
+        }
+        var mode = modeForMarkName(modeName);
         return mode == null ? null : categoryForMode(mode);
     }
 
@@ -110,7 +118,7 @@ public final class DiskMarkRules {
      *
      * <p><b>标记与样板类型是同一件事的两种写法</b>，互转规则收在这里：{@code #mode:<模式>} 与
      * {@code #<配方类别>} 都归一到该档位编出的样板类型 id（见 {@link #patternTypeForMode}），
-     * 雕凿用它自己的固定字面量。选盘时把盘的有效标记先归一到类型再比，两边就只有一个锚点。
+     * 雕凿写它的真实类别标记，同时兼容旧版的 {@code #mode:chiseling}。选盘时把盘的有效标记先归一到类型再比，两边就只有一个锚点。
      * 玩家随手写的那种标记（它未必是档位标记）反查不出，返回 null——不参与分组。</p>
      */
     @Nullable
@@ -118,12 +126,15 @@ public final class DiskMarkRules {
         if (mark == null || mark.isEmpty() || !mark.startsWith("#")) {
             return null;
         }
-        if (CHISELING_MARK.equals(mark)) {
+        if (CHISELING_MARK.equals(mark) || LEGACY_CHISELING_MARK.equals(mark)) {
             return PatternDiskItem.CHISELING_PATTERN;
         }
         var body = mark.substring(1);
         if (body.startsWith(MODE_MARK_PREFIX)) {
             var name = body.substring(MODE_MARK_PREFIX.length());
+            if (CHISELING_MARK_NAME.equalsIgnoreCase(name)) {
+                return PatternDiskItem.CHISELING_PATTERN;
+            }
             for (var mode : EncodingMode.values()) {
                 if (mode.name().toLowerCase(Locale.ROOT).equals(name)) {
                     return patternTypeForMode(mode);

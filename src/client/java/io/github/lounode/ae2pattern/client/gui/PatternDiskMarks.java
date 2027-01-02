@@ -60,9 +60,12 @@ public final class PatternDiskMarks {
                 return Component.literal(mark);
             }
             var mode = parseMode(modeName);
-            if (mode == null && CHISELING_MARK_NAME.equals(modeName)) {
-                // 雕凿是唯一一个「不在 EncodingMode 里、但确实会写进磁盘」的模式名。
-                return Component.translatable("ae2_pattern_disk.mark.mode." + CHISELING_MARK_NAME);
+            if (mode == null && CHISELING_MARK_NAME.equalsIgnoreCase(modeName)) {
+                // 旧版雕凿标记：沿用雕凿页在配方查看器里的真实类别名，查不到时退回本地化页面名。
+                var chiselingName = findCategoryName(DiskMarkRules.CHISELING_CATEGORY_ID);
+                return chiselingName != null
+                        ? chiselingName
+                        : Component.translatable("ae2_pattern_disk.mark.mode." + CHISELING_MARK_NAME);
             }
             if (mode == null) {
                 // 认不出是哪个模式（例如玩家自己写下的 #mode:xyz）：显示原文，别丢一串未翻译的键名。
@@ -78,17 +81,24 @@ public final class PatternDiskMarks {
         }
 
         if (mark.startsWith(ID_PREFIX)) {
-            var id = mark.substring(ID_PREFIX.length());
+            var id = mark.substring(1);
             var name = findCategoryName(id);
-            return name != null ? name : Component.literal(id);
+            if (name != null) {
+                return name;
+            }
+            if (DiskMarkRules.CHISELING_CATEGORY_ID.equals(id)) {
+                // 配方查看器缺席时仍给雕凿页一个本地化名字，而不是把类别 id 原样摆给玩家。
+                return Component.translatable("ae2_pattern_disk.mark.mode." + CHISELING_MARK_NAME);
+            }
+            return Component.literal(id);
         }
 
         return Component.literal(mark);
     }
 
     /**
-     * 雕凿档的显示名。它不在 {@link EncodingMode} 里，也没有对应的配方类别，所以单独认一下这个名字，
-     * 让雕凿标记走与其它模式标记同一套翻译，而不是回落到「显示原文」那一支。
+     * 旧版雕凿模式标记（{@code #mode:chiseling}）里的模式名。新盘写的是雕凿页的真实类别 id
+     * （{@link DiskMarkRules#CHISELING_MARK}），但旧盘仍要能识别并落到同一个显示名。
      *
      * <p>用 {@link DiskMarkRules#CHISELING_MARK_NAME} 而不是另写一份字面量：两份一旦不同步，症状是
      * 「能绑但显示原文、搜不到」，很难查。</p>

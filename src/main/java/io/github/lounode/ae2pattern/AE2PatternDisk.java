@@ -26,6 +26,7 @@ import io.github.lounode.ae2pattern.network.CellHostListPayload;
 import io.github.lounode.ae2pattern.network.CellHostUpdatePayload;
 import io.github.lounode.ae2pattern.network.CellNoticePayload;
 import io.github.lounode.ae2pattern.network.DiskHostListPayload;
+import io.github.lounode.ae2pattern.network.ScrollResonatingDiskPayload;
 import io.github.lounode.ae2pattern.network.VisibleDisksPayload;
 import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskManagementTermMenu;
 import io.github.lounode.ae2pattern.config.AEPDCommonConfig;
@@ -65,12 +66,14 @@ public class AE2PatternDisk {
 
         // Registration entry points
         AEPatternRegistries.register(modBus);
+        io.github.lounode.ae2pattern.common.logic.ProviderUpgradeInteractions.bootstrap();
 
         // ae2lt 的 CraftingCpuLogic 混入会参与原版 CPU 的派发记账，且没有所有权查询口；它在场时本模组
         // 自己的 CPU 整批注入全局退场，按原版/邻居路径回退。判 ModList 而不是只靠 Thunderbolt 注册口，
         // 是因为本模组自己的 CPU 混入从第一次 tick 起就会被调用，退场闸要早于服务端 tick 关上。
         if (ModList.get().isLoaded("ae2lt")) {
             CpuBatchGuards.disable("ae2lt");
+            io.github.lounode.ae2pattern.integration.ae2lt.matrix.Ae2ltMatrixUpgradeHandler.register();
         }
 
         // 自装配样板磁盘供应器：整套注册以 AE2 Crystal Science 在场为前提，不在场时这台设备在游戏里不存在。
@@ -78,6 +81,20 @@ public class AE2PatternDisk {
         if (AecsSoftDep.isLoaded()) {
             MeteoritePatternProviderRegistrations.register(modBus);
             ResonatingPatternDiskProviderRegistrations.register(modBus);
+        }
+
+        // 装配矩阵样板磁盘核心：继承 EAE 装配矩阵核心基类，只在 ExtendedAE 在场时注册；
+        // 缺席时整段不执行，集成类也不会被加载。
+        if (io.github.lounode.ae2pattern.integration.extendedae.ExtendedAESoftDep.isLoaded()) {
+            io.github.lounode.ae2pattern.integration.extendedae.AssemblerMatrixPatternDiskCoreRegistrations
+                    .register(modBus);
+        }
+
+        // ECO - FD 智能样板磁盘总线：继承 ECO 样板总线方块实体，只在 NEO ECO 在场时注册；
+        // 缺席时整段不执行，集成类也不会被加载。
+        if (io.github.lounode.ae2pattern.integration.neoecoae.NeoECOSoftDep.isLoaded()) {
+            io.github.lounode.ae2pattern.integration.neoecoae.EcoPatternDiskBusRegistrations.register(modBus);
+            io.github.lounode.ae2pattern.integration.neoecoae.NeoECOUpgradeHandlers.register();
         }
 
         // 万象构序：只往它的两个适配器注册表里登记批处理装配室，不注册任何方块物品，所以不在场时整段都不
@@ -188,6 +205,31 @@ public class AE2PatternDisk {
                     appeng.api.AECapabilities.GENERIC_INTERNAL_INV,
                     ResonatingPatternDiskProviderRegistrations.BE.get(),
                     (be, dir) -> ResonatingPatternDiskProviderBlockEntity.class.cast(be).getLogic().getReturnInv());
+        }
+
+        // 装配矩阵样板磁盘核心：只绑定网格节点宿主，让核心能进 EAE 装配矩阵所在网格、
+        // 也被样板磁盘管理终端扫描到；故意不注册 ItemHandler/GENERIC_INTERNAL_INV，它的 9 个磁盘槽
+        // 只允许样板磁盘管理终端通过 IPatternDiskHost 写入。
+        if (io.github.lounode.ae2pattern.integration.extendedae.AssemblerMatrixPatternDiskCoreRegistrations
+                .isRegistered()) {
+            event.registerBlockEntity(
+                    appeng.api.AECapabilities.IN_WORLD_GRID_NODE_HOST,
+                    io.github.lounode.ae2pattern.integration.extendedae.AssemblerMatrixPatternDiskCoreRegistrations.BE
+                            .get(),
+                    (be, dir) -> (appeng.api.networking.IInWorldGridNodeHost) be);
+        }
+
+        // ECO - FD 智能样板磁盘总线：只绑定网格节点宿主，让总线能接入 ECO 合成子系统的 ME 网络；
+        // 不注册 ItemHandler/GENERIC_INTERNAL_INV，9 个磁盘槽由自定义单行界面与样板磁盘管理终端读写。
+        if (io.github.lounode.ae2pattern.integration.neoecoae.EcoPatternDiskBusRegistrations.isRegistered()) {
+            event.registerBlockEntity(
+                    appeng.api.AECapabilities.IN_WORLD_GRID_NODE_HOST,
+                    io.github.lounode.ae2pattern.integration.neoecoae.EcoPatternDiskBusRegistrations.BE.get(),
+                    (be, dir) -> (appeng.api.networking.IInWorldGridNodeHost) be);
+            event.registerBlockEntity(
+                    appeng.api.AECapabilities.IN_WORLD_GRID_NODE_HOST,
+                    io.github.lounode.ae2pattern.integration.neoecoae.EcoPatternDiskBusRegistrations.LARGE_BE.get(),
+                    (be, dir) -> (appeng.api.networking.IInWorldGridNodeHost) be);
         }
 
         // Crafting machine: exposes the assembler so any AE2 provider can push patterns to it.
@@ -329,6 +371,17 @@ public class AE2PatternDisk {
                         ResonatingPatternDiskProviderBlockEntity.class,
                         ResonatingPatternDiskProviderRegistrations.BE.get());
             }
+
+            if (io.github.lounode.ae2pattern.integration.extendedae.AssemblerMatrixPatternDiskCoreRegistrations
+                    .isRegistered()) {
+                io.github.lounode.ae2pattern.integration.extendedae.AssemblerMatrixPatternDiskCoreRegistrations
+                        .associateBlockEntities();
+            }
+
+            if (io.github.lounode.ae2pattern.integration.neoecoae.EcoPatternDiskBusRegistrations.isRegistered()) {
+                io.github.lounode.ae2pattern.integration.neoecoae.EcoPatternDiskBusRegistrations
+                        .associateBlockEntities();
+            }
         }
     }
 
@@ -365,6 +418,16 @@ public class AE2PatternDisk {
                     var player = context.player();
                     if (player != null && player.containerMenu instanceof PatternDiskManagementTermMenu menu) {
                         payload.handleOnServer(menu);
+                    }
+                }));
+        // 谐振样板磁盘的滚轮选槽位：客户端按 AECS 单张样板的同一个手势转发到服务端。
+        registrar.playToServer(
+                ScrollResonatingDiskPayload.TYPE,
+                ScrollResonatingDiskPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    var player = context.player();
+                    if (player != null) {
+                        payload.handleOnServer(player);
                     }
                 }));
         // 元件管理终端：首次与拓扑变化发全表，其余只发发生变化的格位。
@@ -507,16 +570,23 @@ public class AE2PatternDisk {
 
         // AdvancedAE 的高级样板编码器：装上它，编码终端才多出高级编码模式。面板版走 AE2 的升级表，
         // 无线版（含 AE2WTLib 的通用终端）走它自己那一套。细节见 AdvancedPatternEncoder。
-        AdvancedPatternEncoder.register(AEPatternRegistries.ITEM_PATTERN_DISK_ENCODING_TERMINAL.get());
+        AdvancedPatternEncoder.register(AEPatternRegistries.ITEM_PATTERN_DISK_ENCODING_TERMINAL.get(),
+                AEPatternRegistries.ITEM_PATTERN_DISK_MANAGEMENT_TERMINAL.get());
 
         // Rechiseled: Applied Energistics 的雕凿样板编码器：同一条路——装上它，编码终端才多出雕凿编码模式。
         // 它是方块物品（只能按物品 id 取），自己也只在世界里工作，在这儿纯粹当一把钥匙。
-        ChiselingPatternEncoder.register(AEPatternRegistries.ITEM_PATTERN_DISK_ENCODING_TERMINAL.get());
+        ChiselingPatternEncoder.register(AEPatternRegistries.ITEM_PATTERN_DISK_ENCODING_TERMINAL.get(),
+                AEPatternRegistries.ITEM_PATTERN_DISK_MANAGEMENT_TERMINAL.get());
 
         // AE2 Lightning Tech 的过载样板编码器：同一条路——装上它，编码终端才多出过载编码模式。
         // 它必须登记：那枚卡不是 UpgradeCardItem 的子类，升级槽只靠 Upgrades 表收它（细节见 OverloadPatterns，
         // 漏登记的表现为「档位就在那儿、卡拖进槽里弹回来、还没任何提示」）。
-        OverloadPatterns.register(AEPatternRegistries.ITEM_PATTERN_DISK_ENCODING_TERMINAL.get());
+        OverloadPatterns.register(AEPatternRegistries.ITEM_PATTERN_DISK_ENCODING_TERMINAL.get(),
+                AEPatternRegistries.ITEM_PATTERN_DISK_MANAGEMENT_TERMINAL.get());
+
+        // AE2 Crystal Science 的谐振样板转换器：装在升级槽里才激活谐振编码模式。
+        AecsSoftDep.registerResonatingConverter(AEPatternRegistries.ITEM_PATTERN_DISK_ENCODING_TERMINAL.get(), 1);
+        AecsSoftDep.registerResonatingConverter(AEPatternRegistries.ITEM_PATTERN_DISK_MANAGEMENT_TERMINAL.get(), 1);
 
         // 两个无线终端再单独登记一次：不走 AE2WTLib 的 UpgradeHelper——它只遍历上游自己的终端表、
         // 且 readyForUpgrades 置位前后行为不同，本模组这两个终端在不在其中不由我们说了算。放到这里而不是
@@ -531,6 +601,8 @@ public class AE2PatternDisk {
                     AEPatternRegistries.wirelessManagementItem());
             OverloadPatterns.registerFor(AEPatternRegistries.wirelessEncodingItem(),
                     AEPatternRegistries.wirelessManagementItem());
+            AecsSoftDep.registerResonatingConverter(AEPatternRegistries.wirelessEncodingItem(), 1);
+            AecsSoftDep.registerResonatingConverter(AEPatternRegistries.wirelessManagementItem(), 1);
         }
     }
 }

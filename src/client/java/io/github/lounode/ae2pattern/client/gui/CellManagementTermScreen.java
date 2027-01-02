@@ -154,6 +154,8 @@ public class CellManagementTermScreen extends AbstractPatternDiskTermScreen<Cell
         for (var button : this.toolbar.buttons()) {
             addToLeftToolbar(button);
         }
+        // 快捷标记：不进左侧工具栏，位置交由样式文档按 left + bottom 锚定（面板高度随风格伸缩）。
+        this.widgets.add("quickMark", this.toolbar.quickMarkButton());
 
         // 呈现层的几何与切片构造期一次注入，之后每帧只把变化的表格状态打包成 Frame / SlotFrame 传进去。
         this.painter = new CellTablePainter(
@@ -215,7 +217,7 @@ public class CellManagementTermScreen extends AbstractPatternDiskTermScreen<Cell
      */
     private static final List<String> TOOLBAR = List.of(
             "guide", "sortOrder", "terminalStyle", "partition", "clear", "copyMode",
-            "markBookmarks", "quickMark", "voidMode", "terminalSwitch", "frequencyCard", "frequencyAutoConnect",
+            "markBookmarks", "voidMode", "terminalSwitch", "frequencyCard", "frequencyAutoConnect",
             "megaCutoff", "ecoBulkCutoff", "ecoBulkCutoffSwitch", "ecoBulkConsolidate");
 
     @Override

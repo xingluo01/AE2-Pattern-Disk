@@ -297,7 +297,8 @@ public final class TransfererOperations {
     }
 
     /**
-     * 转存编码样板：把左侧编码样板写入右侧样板磁盘，每写入一张向底部输出槽放一张空白样板。
+     * 转存：把左侧的编码样板逐张写入右侧样板磁盘（每写入一张向底部输出槽放一张空白样板）；
+     * 左侧若放的是样板磁盘，则把盘里的配方逐张转入右侧样板磁盘（盘间搬运不记账，不退回空白样板）。
      *
      * @return 本次处理的样板张数
      */
@@ -307,7 +308,14 @@ public final class TransfererOperations {
             int slot = PatternTransfererBlockEntity.inputSlot(i);
             while (processed < limit) {
                 ItemStack input = inventory.getStackInSlot(slot);
-                if (input.isEmpty() || !PatternClassifier.isEncodedPatternStack(input)) {
+                if (input.isEmpty()) {
+                    break;
+                }
+                if (input.getItem() instanceof PatternDiskItem) {
+                    processed += transferPatternsFromDisk(slot, limit - processed, world);
+                    break;
+                }
+                if (!PatternClassifier.isEncodedPatternStack(input)) {
                     break;
                 }
                 if (!canAcceptBlank()) {
@@ -335,6 +343,56 @@ public final class TransfererOperations {
             }
         }
         return processed;
+    }
+
+    /**
+     * 把左侧样板磁盘里的配方逐张搬进右侧任意一张收得下的样板磁盘。
+     * 目标盘的容量、类型锁与同主产物互斥由 {@code tryInsert} 把关；没搬动的配方留在源盘，不产生空白样板。
+     */
+    private int transferPatternsFromDisk(int sourceSlot, int limit, Level world) {
+        int moved = 0;
+        while (moved < limit) {
+            ItemStack source = inventory.getStackInSlot(sourceSlot);
+            if (!(source.getItem() instanceof PatternDiskItem sourceDisk)) {
+                break;
+            }
+            var sourceContents = sourceDisk.contents(source);
+            if (sourceContents.isEmpty()) {
+                break;
+            }
+            boolean movedOne = false;
+            for (int idx = 0; idx < sourceContents.patterns().size() && moved < limit; idx++) {
+                ItemStack candidate = sourceContents.patterns().get(idx);
+                for (int s = 0; s < PatternTransfererBlockEntity.APPLICATION_SLOT_COUNT; s++) {
+                    int targetSlot = PatternTransfererBlockEntity.applicationSlot(s);
+                    ItemStack target = inventory.getStackInSlot(targetSlot);
+                    if (!(target.getItem() instanceof PatternDiskItem targetDisk)) {
+                        continue;
+                    }
+                    if (!targetDisk.canInsert(target, candidate, world)) {
+                        continue;
+                    }
+                    // 先复制再搬：只有目标盘确实收下时才把两边写回槽位，失败时两边都不动。
+                    ItemStack sourceCopy = source.copy();
+                    ItemStack targetCopy = target.copy();
+                    if (!VirtualPatternAccess.move(sourceCopy, idx, targetCopy, world)) {
+                        continue;
+                    }
+                    inventory.setItemDirect(sourceSlot, sourceCopy);
+                    inventory.setItemDirect(targetSlot, targetCopy);
+                    moved++;
+                    movedOne = true;
+                    break;
+                }
+                if (movedOne) {
+                    break;
+                }
+            }
+            if (!movedOne) {
+                break;
+            }
+        }
+        return moved;
     }
 
     private int findPatternTarget(ItemStack pattern, Level world) {

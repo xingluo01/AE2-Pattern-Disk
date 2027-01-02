@@ -108,7 +108,9 @@ const SCREEN_TO_STYLE = {
   'SmithingTableEncodingPanel.java': 'pattern_disk_encoding_terminal.json',
   'AdvancedEncodingPanel.java': 'pattern_disk_encoding_terminal.json',
   'ChiselingEncodingPanel.java': 'pattern_disk_encoding_terminal.json',
+  'EncodingModePanel.java': 'pattern_disk_encoding_terminal.json',
   'OverloadedEncodingPanel.java': 'pattern_disk_encoding_terminal.json',
+  'ProcessingVariantPanel.java': 'pattern_disk_encoding_terminal.json',
   'StonecuttingEncodingPanel.java': 'pattern_disk_encoding_terminal.json',
 };
 

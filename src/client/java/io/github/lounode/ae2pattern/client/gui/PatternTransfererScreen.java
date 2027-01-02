@@ -351,6 +351,7 @@ public class PatternTransfererScreen extends UpgradeableScreen<PatternTransferer
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && this.facePanelOpen) {
             Direction hit = faceAt(mouseX, mouseY);
             if (hit != null) {
+                ButtonSound.playClick();
                 menu.toggleFace(hit);
                 return true;
             }

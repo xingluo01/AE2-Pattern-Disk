@@ -25,8 +25,8 @@ import io.github.lounode.ae2pattern.client.gui.StatesIconButton;
 import io.github.lounode.ae2pattern.integration.ae2lt.packaged.PackagedPatternDiskProviderMenu;
 
 /**
- * 封包样板磁盘供应器的屏幕：布局与样板磁盘供应器相同，工具栏是封包那套（自动回收、频率绑定、模式）。
- * 无线版继承本类并换一份布局文档。
+ * 封包样板磁盘供应器的屏幕：布局与样板磁盘供应器相同，配置按钮（自动回收、频率绑定、模式）常驻在
+ * 左侧工具栏第二列。无线版继承本类并换一份布局文档。
  */
 public class PackagedPatternDiskProviderScreen<M extends PackagedPatternDiskProviderMenu>
         extends LightningProviderScreen<M> {
@@ -81,10 +81,9 @@ public class PackagedPatternDiskProviderScreen<M extends PackagedPatternDiskProv
 
     @Override
     protected void addLightningToolbar() {
-        addToLeftToolbar(getLightningOverviewButton());
-        addOverviewSubButton(this.frequencyButton);
-        addOverviewSubButton(this.autoReturnButton);
-        addOverviewSubButton(this.modeButton);
+        addSubButton(this.frequencyButton);
+        addSubButton(this.autoReturnButton);
+        addSubButton(this.modeButton);
         addCommonToolbarButtons();
     }
 

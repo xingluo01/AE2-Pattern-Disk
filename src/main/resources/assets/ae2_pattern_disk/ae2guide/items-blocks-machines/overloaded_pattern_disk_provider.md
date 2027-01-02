@@ -8,6 +8,8 @@ item_ids:
 - ae2_pattern_disk:overloaded_pattern_disk_provider
 categories:
 - devices
+required_mods:
+- ae2lt
 ---
 
 # Overloaded Pattern Disk Provider
@@ -26,7 +28,9 @@ Taking a disk out removes its patterns from the network at once. Breaking the bl
 
 ## Toolbar
 
-The left toolbar carries the AE2 Lightning Tech set instead of this mod's three provider toggles:
+The left toolbar carries the AE2 Lightning Tech set instead of this mod's three provider toggles.
+The first column holds the blocking mode and common buttons; the configuration buttons sit permanently
+in a second column floating to the left of the first one, top-aligned with it and without a toggle:
 
 - **Blocking mode** - off, normal, or same-pattern.
 - **Frequency binding** - the same binding screen as the original provider.

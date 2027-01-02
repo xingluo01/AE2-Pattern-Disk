@@ -320,7 +320,7 @@ public class PatternDiskManagementTermMenu extends PatternDiskEncodingTermMenu {
         }
         var viewLogic = ((IPatternDiskTerminalHost) getHost()).getLogic();
         sendPacketToClient(new DiskHostListPayload(groups, mode, viewLogic.isHideEmptySlots(),
-                viewLogic.getSelectedSerial(), viewLogic.getSearchScope(), viewLogic.isNaturalSort(),
+                viewLogic.getSelectedSerial(), viewLogic.getSearchScope(),
                 viewLogic.isCollapseVirtualPatterns()));
     }
 
@@ -389,14 +389,9 @@ public class PatternDiskManagementTermMenu extends PatternDiskEncodingTermMenu {
 
     public void receiveHostList(List<DiskHostListPayload.HostGroup> hosts, ShowPatternProviders shownProviders,
             boolean hideEmptySlots, long selectedSerial, DiskEncodingLogic.SearchScope searchScope,
-            boolean naturalSort, boolean collapseVirtualPatterns) {
-        clientView.receiveHostList(hosts, shownProviders, hideEmptySlots, selectedSerial, searchScope, naturalSort,
+            boolean collapseVirtualPatterns) {
+        clientView.receiveHostList(hosts, shownProviders, hideEmptySlots, selectedSerial, searchScope,
                 collapseVirtualPatterns);
-    }
-
-    /** 屏幕开屏时读它恢复「附加排序」开关。 */
-    public boolean viewNaturalSort() {
-        return clientView.viewNaturalSort();
     }
 
     /** 屏幕开屏时读它恢复样板内容搜索范围。 */
@@ -424,27 +419,27 @@ public class PatternDiskManagementTermMenu extends PatternDiskEncodingTermMenu {
      * 包注册面少一层，也不会因菜单类型判断失配而静默丢包。
      */
     public void sendViewStateToServer(boolean hideEmptySlots, long selectedSerial,
-            DiskEncodingLogic.SearchScope searchScope, boolean naturalSort,
+            DiskEncodingLogic.SearchScope searchScope,
             ShowPatternProviders shownProviders, boolean collapseVirtualPatterns) {
         sendClientAction(ACTION_VIEW_STATE,
-                DiskClientView.encodeViewState(hideEmptySlots, selectedSerial, searchScope, naturalSort,
+                DiskClientView.encodeViewState(hideEmptySlots, selectedSerial, searchScope,
                         shownProviders, collapseVirtualPatterns));
     }
 
-    /** 服务端侧：解析 {@link #sendViewStateToServer} 发来的六元组；旧口径的四/五元组照样收。 */
+    /** 服务端侧：解析 {@link #sendViewStateToServer} 发来的五元组；旧口径照样收。 */
     private void applyViewStateEncoded(String encoded) {
         var state = DiskClientView.decodeViewState(encoded, getShownProviders(), currentCollapseVirtualPatterns());
         if (state == null) {
             return;
         }
         applyViewState(state.hideEmptySlots(), state.selectedSerial(), state.searchScope(),
-                state.naturalSort(), state.shownProviders(), state.collapseVirtualPatterns());
+                state.shownProviders(), state.collapseVirtualPatterns());
     }
 
     /** 旧口径的入口（不发显示模式与折叠开关）：两项都沿用服务端当前值。 */
     public void applyViewState(boolean hideEmptySlots, long selectedSerial,
-            DiskEncodingLogic.SearchScope searchScope, boolean naturalSort) {
-        applyViewState(hideEmptySlots, selectedSerial, searchScope, naturalSort, getShownProviders(),
+            DiskEncodingLogic.SearchScope searchScope) {
+        applyViewState(hideEmptySlots, selectedSerial, searchScope, getShownProviders(),
                 currentCollapseVirtualPatterns());
     }
 
@@ -453,7 +448,7 @@ public class PatternDiskManagementTermMenu extends PatternDiskEncodingTermMenu {
      * 面板版写部件 NBT、无线版写物品自己的数据组件，所以下次打开（哪怕退出游戏再进）都能恢复。
      */
     public void applyViewState(boolean hideEmptySlots, long selectedSerial,
-            DiskEncodingLogic.SearchScope searchScope, boolean naturalSort,
+            DiskEncodingLogic.SearchScope searchScope,
             ShowPatternProviders shownProviders, boolean collapseVirtualPatterns) {
         // AEBaseMenu.getHost() 的静态类型是 ITerminalHost，取逻辑得落到本模组的宿主契约上。
         var host = (IPatternDiskTerminalHost) getHost();
@@ -462,7 +457,6 @@ public class PatternDiskManagementTermMenu extends PatternDiskEncodingTermMenu {
         logic.setCollapseVirtualPatterns(collapseVirtualPatterns);
         logic.setSelectedSerial(selectedSerial);
         logic.setSearchScope(searchScope);
-        logic.setNaturalSort(naturalSort);
         logic.setShownProviders(shownProviders);
         host.markForSave();
         // 关键：syncDiskList 是按“磁盘/宿主指纹”决定要不要重发的，指纹没变就直接 return、不会走到

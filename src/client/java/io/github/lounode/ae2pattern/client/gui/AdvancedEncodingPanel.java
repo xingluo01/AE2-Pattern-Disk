@@ -225,6 +225,7 @@ public class AdvancedEncodingPanel extends DiskEncodingModePanel {
         if (index >= rowCount()) {
             return false;
         }
+        ButtonSound.playClick();
         menu.setAdvancedSide(index, OPTION_SIDES[column]);
         return true;
     }

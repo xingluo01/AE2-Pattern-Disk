@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "neoecoae:large_integrated_working_station_interface" },
+    { "item": "ae2_pattern_disk:extended_pattern_disk_provider_upgrade" }
+  ],
+  "result": {
+    "count": 1,
+    "id": "ae2_pattern_disk:large_integrated_working_station_pattern_disk_bus"
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "neoecoae"
+    }
+  ]
+}

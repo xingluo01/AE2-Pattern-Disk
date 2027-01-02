@@ -1,6 +1,7 @@
 package io.github.lounode.ae2pattern.common.logic;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import org.jetbrains.annotations.Nullable;
@@ -14,6 +15,7 @@ import net.minecraft.world.level.Level;
 
 import appeng.api.ids.AEComponents;
 import appeng.api.inventories.InternalInventory;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.networking.security.IActionHost;
 import appeng.util.inv.AppEngInternalInventory;
@@ -65,7 +67,16 @@ public final class DiskHostSupport implements InternalInventoryHost {
         boolean isClientSide();
     }
 
-    private final Host host;
+    /** 网络空白样板记账取网格的入口；构造期不调用，等宿主初始化完成后才解析。 */
+    private final Supplier<IGrid> gridSupplier;
+    /** 发生网络记账时的可操作节点宿主。 */
+    private final IActionHost actionHost;
+    /** 宿主所在世界；未放置/已移除时为 null。 */
+    private final Supplier<Level> levelSupplier;
+    /** 让宿主把改动落盘/标脏。 */
+    private final Runnable saveChanges;
+    /** 宿主是否处于客户端。 */
+    private final BooleanSupplier clientSide;
     /**
      * 延迟解析宿主那份逻辑：方块实体的 {@code createLogic()} 由父构造调用，那时宿主的字段（含本对象）还没赋值，
      * 所以这里只能存一个「到用的时候再问」的入口，构造期不调用。
@@ -101,12 +112,27 @@ public final class DiskHostSupport implements InternalInventoryHost {
      * @param diskSlots      磁盘槽数
      */
     public DiskHostSupport(Host host, Supplier<? extends PatternsFromDisks> logicSupplier, int diskSlots) {
-        this.host = host;
+        this(() -> {
+            var node = host.getMainNode();
+            return node == null ? null : node.getGrid();
+        }, host, host::getLevel, host::saveChanges, host::isClientSide, logicSupplier, diskSlots);
+    }
+
+    /**
+     * 不持有 {@link IManagedGridNode} 的宿主用的构造器（例如矩阵样板仓：网格由矩阵端口提供）。
+     */
+    public DiskHostSupport(Supplier<IGrid> gridSupplier, IActionHost actionHost, Supplier<Level> levelSupplier,
+            Runnable saveChanges, BooleanSupplier clientSide, Supplier<? extends PatternsFromDisks> logicSupplier,
+            int diskSlots) {
+        this.gridSupplier = gridSupplier;
+        this.actionHost = actionHost;
+        this.levelSupplier = levelSupplier;
+        this.saveChanges = saveChanges;
+        this.clientSide = clientSide;
         this.logicSupplier = logicSupplier;
         this.diskInventory = new GuardedDiskInventory(diskSlots);
         // 网络每问一次再解析：机器离网（没频道、区块卸载）时它答"拿不出"，而不是拿着一张过期的网。
-        this.blankPatternSink = new NetworkBlankPatternSink(
-                () -> host.getMainNode().getGrid(), host);
+        this.blankPatternSink = new NetworkBlankPatternSink(gridSupplier, actionHost);
     }
 
     // ---- 磁盘栏 --------------------------------------------------------------
@@ -153,6 +179,80 @@ public final class DiskHostSupport implements InternalInventoryHost {
         if (logic != null) {
             logic.clearMirror();
         }
+    }
+
+    /** 把一张编码好的样板落到最合适的磁盘上：已锁定同类型的盘优先，其次未定型盘。 */
+    public boolean insertPattern(ItemStack pattern) {
+        return land(pattern, false);
+    }
+
+    /** 只试算这张样板能不能落到某张磁盘上，不扣空白样板也不改盘。 */
+    public boolean canAcceptPattern(ItemStack pattern) {
+        return land(pattern, true);
+    }
+
+    /** 是否存在已锁定为这份样板类型、且当前收得下它的磁盘。 */
+    public boolean canAcceptMatchingType(ItemStack pattern) {
+        return findDiskSlot(pattern, true) >= 0;
+    }
+
+    /**
+     * 给矩阵样板迁移用：把样板直接写入最合适的盘，不向网络扣空白样板（样板物品来自迁移来源）。
+     *
+     * @return 未能落下时返回原栈；落下时返回余量（单张样板即空栈）
+     */
+    public ItemStack insertMigrationPattern(ItemStack pattern, boolean simulate) {
+        if (pattern == null || pattern.isEmpty() || pattern.getCount() != 1) {
+            return pattern;
+        }
+        int slot = findDiskSlot(pattern, false);
+        if (slot < 0) {
+            return pattern;
+        }
+        if (simulate) {
+            return ItemStack.EMPTY;
+        }
+        var level = levelSupplier.get();
+        if (level == null) {
+            return pattern;
+        }
+        var updated = diskInventory.getStackInSlot(slot).copy();
+        var remainder = PatternDiskApi.insert(updated, pattern, level, null);
+        if (remainder != ItemStack.EMPTY) {
+            return pattern;
+        }
+        diskInventory.setItemDirect(slot, updated);
+        return ItemStack.EMPTY;
+    }
+
+    /** 写入/试算共用的目标选择：同类型锁定盘优先，其次未定型盘；都不行返回 -1。 */
+    private int findDiskSlot(ItemStack pattern, boolean requireLockedType) {
+        var level = levelSupplier.get();
+        if (level == null || pattern == null || pattern.isEmpty() || pattern.getCount() != 1) {
+            return -1;
+        }
+        int emptySlot = -1;
+        for (int slot = 0; slot < diskInventory.size(); slot++) {
+            var stack = diskInventory.getStackInSlot(slot);
+            if (!(stack.getItem() instanceof IPatternDisk)) {
+                continue;
+            }
+            var contents = PatternDiskApi.contents(stack);
+            if (contents == null || contents.isFull()) {
+                continue;
+            }
+            if (!PatternDiskApi.canAccept(stack, pattern, level)) {
+                continue;
+            }
+            if (contents.type() != null) {
+                // canAccept 已保证锁定类型与样板一致，直接作为最高优先级目标。
+                return slot;
+            }
+            if (!requireLockedType && emptySlot < 0) {
+                emptySlot = slot;
+            }
+        }
+        return requireLockedType ? -1 : emptySlot;
     }
 
     // ---- 掉落、清空与存档 -----------------------------------------------------
@@ -220,17 +320,17 @@ public final class DiskHostSupport implements InternalInventoryHost {
         // 磁盘槽内容变化（含终端取出真删、编码终端写盘、取盘/换盘、加载）：磁盘已是最终状态，
         // 重建样板列表并让宿主落盘。
         refreshFromDisks();
-        host.saveChanges();
+        saveChanges.run();
     }
 
     @Override
     public void saveChangedInventory(AppEngInternalInventory inv) {
-        host.saveChanges();
+        saveChanges.run();
     }
 
     @Override
     public boolean isClientSide() {
-        return host.isClientSide();
+        return clientSide.getAsBoolean();
     }
 
     // ---- 欠账 ----------------------------------------------------------------
@@ -402,34 +502,33 @@ public final class DiskHostSupport implements InternalInventoryHost {
     }
 
     private boolean advertisesRow() {
-        return PatternDiskApi.uploadPolicy().wantsFreeRow(host.getLevel() != null, freeCapacity());
+        return PatternDiskApi.uploadPolicy().wantsFreeRow(levelSupplier.get() != null, freeCapacity());
     }
 
     /**
-     * 把外部上传器写来的样板落到第一张收得下它的盘上。
+     * 把外部上传器写来的样板落到最合适的盘上：先找已锁定同类型的盘，再找未定型盘。
      *
      * @return 是否已经落下（{@code simulate} 时只回答"能不能落下"，不动盘）
      */
     private boolean land(ItemStack pattern, boolean simulate) {
-        var level = host.getLevel();
+        var level = levelSupplier.get();
         if (level == null || pattern == null || pattern.isEmpty() || pattern.getCount() != 1) {
             return false;
         }
-        for (int slot = 0; slot < diskInventory.size(); slot++) {
-            var stack = diskInventory.getStackInSlot(slot);
-            if (!(stack.getItem() instanceof IPatternDisk) || !PatternDiskApi.canAccept(stack.copy(), pattern, level)) {
-                continue;
-            }
-            if (simulate) {
-                return true;
-            }
-            var updated = stack.copy();
-            // 扣账/抵债走同一个 API：写盘省下的空白先抵这张盘自己的债，剩下的才向网络要。
-            if (io.github.lounode.ae2pattern.api.VirtualPatternAccess.write(updated, pattern, level,
-                    blankPatternSink) == ItemStack.EMPTY) {
-                diskInventory.setItemDirect(slot, updated);
-                return true;
-            }
+        int slot = findDiskSlot(pattern, false);
+        if (slot < 0) {
+            return false;
+        }
+        if (simulate) {
+            return true;
+        }
+        var stack = diskInventory.getStackInSlot(slot);
+        var updated = stack.copy();
+        // 扣账/抵债走同一个 API：写盘省下的空白先抵这张盘自己的债，剩下的才向网络要。
+        if (io.github.lounode.ae2pattern.api.VirtualPatternAccess.write(updated, pattern, level,
+                blankPatternSink) == ItemStack.EMPTY) {
+            diskInventory.setItemDirect(slot, updated);
+            return true;
         }
         return false;
     }

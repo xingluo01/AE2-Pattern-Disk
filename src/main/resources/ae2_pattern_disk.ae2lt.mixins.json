@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "io.github.lounode.ae2pattern.mixin.ae2lt",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "io.github.lounode.ae2pattern.mixin.ae2lt.Ae2ltMixinPlugin",
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "mixins": [
+    "MatrixControllerAccess",
+    "MatrixControllerUpgradeMixin",
+    "MatrixPatternMigrationDiskTargetMixin"
+  ]
+}

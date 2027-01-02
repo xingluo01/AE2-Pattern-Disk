@@ -183,6 +183,13 @@ dependencies {
     accessCompileOnly(libs.ae2)
     compileOnly(libs.guideme)
 
+    // Guide Mod Integration：GuideME 指南页按 required_mods 整页显隐的通用附属。
+    // 本模组不引用它的类，只作为运行期伴随模组经 JarJar 内嵌进发布 jar；
+    // 坐标解析其 GitHub Release 资产，本地与 CI 使用同一来源。
+    jarJar(implementation('io.github.lounode:guide_mod_integration:0.1.1')) {
+        transitive = false
+    }
+
     // EMI API for recipe-transfer integration (runtime is provided by the modpack).
     clientCompileOnly(libs.emi)
 
@@ -239,8 +246,19 @@ dependencies {
     // 因此下方 ae2lt 与 OmniSequence 两条坐标同批升；useless_mod 的声明被上游删掉，本仓那条 localRuntime 保留无害。
     // 2026-12-21 升到 21.3.2（构件 10484920，2026-12-20）：它把 ae2lt 的可选地板抬到 [2.1.5,)，所以
     // ae2lt 同批升 2.1.5（thunderbolt 2.0.4、ae2ltpp 1.2.4），Neo ECO Prototype 升 1.5.8（要求 neoecoae [21.3.1,)）。
-    compileOnly 'curse.maven:neo-eco-ae-extension-1460639:10484920'
-    clientCompileOnly 'curse.maven:neo-eco-ae-extension-1460639:10484920'
+    // 2027-01-01 升到 21.3.3（构件 10737229，2026-12-30）：上游修复了部分 Thunderbolt 版本下的启动崩溃
+    // （ThunderboltPlanningEngineMixin 目标与 Thunderbolt 2.1.0 的 createSession 位置不一致），
+    // 开发运行期随之恢复（见下方 localRuntime 那段）。
+    compileOnly 'curse.maven:neo-eco-ae-extension-1460639:10737229'
+    clientCompileOnly 'curse.maven:neo-eco-ae-extension-1460639:10737229'
+    // ECO 总线/大型集成工作站的父类签名仍暴露 LDLib2 类型（BlockUIMenuType、ISyncPersistRPCBlockEntity），
+    // 编译期仍需要 LDlib2 及其内嵌的 taffy/yoga 类型；本模组界面本身已改为 AE 原生界面 JSON，不直接使用它们。
+    compileOnly 'maven.modrinth:ldlib:KAvbtdoP'
+    clientCompileOnly 'maven.modrinth:ldlib:KAvbtdoP'
+    compileOnly 'dev.vfyjxf:taffy:1.1.5'
+    clientCompileOnly 'dev.vfyjxf:taffy:1.1.5'
+    compileOnly 'org.appliedenergistics.yoga:yoga:1.0.0'
+    clientCompileOnly 'org.appliedenergistics.yoga:yoga:1.0.0'
 
     // Client source set: explicit client-side API access.
     clientCompileOnly(libs.ae2)
@@ -307,6 +325,12 @@ dependencies {
     // 2026-12-21 升到 ExtendedAE 1.21-2.2.44-neoforge / AdvancedAE 1.6.12-1.21.1（1.21.1 NeoForge 最新 release）；
     // ExtendedAE 2.2.44 需 NeoForge 21.1.243+，开发基线同步升到 21.1.268。
     localRuntime 'curse.maven:ex-pattern-provider-892005:9884657'
+    // 装配矩阵样板磁盘核心继承 EAE 的装配矩阵核心基类，编译期需要 EAE 及其 Glodium 基座；
+    // 仍然只在运行期检测到 EAE 时才注册方块，缺席时不影响本模组其余内容加载。
+    compileOnly 'curse.maven:ex-pattern-provider-892005:9884657'
+    clientCompileOnly 'curse.maven:ex-pattern-provider-892005:9884657'
+    compileOnly 'io.github.glodblock:Glodium:1.21-2.2-neoforge'
+    clientCompileOnly 'io.github.glodblock:Glodium:1.21-2.2-neoforge'
     localRuntime 'curse.maven:advancedae-1084104:8564177'
 
     // Applied Flux (AppFlux) dev reference: it registers a extra upgrade slot on AE2's own pattern
@@ -608,6 +632,20 @@ dependencies {
     // Bigger AE2 21.2.3：满足 ECO 的 bigger_ae2 [21.2.3,)；必需前置只有 ae2 [19.0.26,)，本环境已满足。
     localRuntime 'maven.modrinth:tHmKhHkk:RjWjkDsE'
 
+    // FTB 实用工具组（只进开发运行期，用来实机验证连锁挖掘与实用命令；本模组代码没有引用它们的类型，
+    // 因此不进编译面）：
+    // - FTB Ultimine（FTB 连锁）2101.1.17（CF 构件 10522236，2026-12-22）
+    // - FTB Essentials（FTB 实用命令）2101.1.10（CF 构件 8442866，2026-07-16）
+    // - 共同前置 FTB Library 2101.1.41（CF 构件 10116940，2026-12-07）与 Architectury API 13.0.12
+    //   （CF 构件 9608861，2026-11-14，1.21/1.21.1 线最新 NeoForge 件）。
+    // 需要做对照时用 -PnoFtb 把这一组整体摘掉。
+    if (!project.hasProperty('noFtb')) {
+        localRuntime 'curse.maven:ftb-ultimine-forge-386134:10522236'
+        localRuntime 'curse.maven:ftb-essentials-410811:8442866'
+        localRuntime 'curse.maven:ftb-library-forge-404465:10116940'
+        localRuntime 'curse.maven:architectury-api-419699:9608861'
+    }
+
     // 整理模组（Inventory Profiles Next）：开发环境不再加载，它的库 libIPN 一并去掉。终端槽不被整理的行为
     // 由 @IPNPlayerSideOnly 与 InventoryProfilesIntegration 的反射登记共同保证；要验证得在装了 IPN 的整合包里做。
     // 四个终端屏上打了 @IPNPlayerSideOnly（整理模组给模组作者留的官方注解），编译仍需要它的注解类；用得到的
@@ -621,31 +659,27 @@ dependencies {
     // Runtime uses the same dev jar as compile: runClient is how the integration is exercised, and a
     // published artifact may lag the version this mod was developed against.
     // 21.2.11 起 FastPath 可在开发运行期直接验证（见上方 compileOnly 那段）。
-    // 2026-12-29 暂时摘掉 ECO 21.3.2 及其配套 Prototype 运行期：Thunderbolt 2.1.0 把 createSession 挪进父类
+    // 2026-12-29 曾暂时摘掉 ECO 21.3.2 及其配套 Prototype 运行期：Thunderbolt 2.1.0 把 createSession 挪进父类
     // ThunderboltPlanningEngine，而 ECO 21.3.2 的 ThunderboltPlanningEngineMixin 仍以
-    // ThunderboltV2PlanningEngine 为目标，混入应用失败让游戏停在 broken mod state
-    // （上游 main 已修，见 NeoECOAEExtension fd2bbec；待 21.3.3 发布后恢复两段 localRuntime，
-    // 并同步 compileOnly 与把 neoEcoRuntime 改回 true）。
-    def neoEcoRuntime = false
-    if (neoEcoRuntime) {
-        localRuntime 'curse.maven:neo-eco-ae-extension-1460639:10484920'
-    }
+    // ThunderboltV2PlanningEngine 为目标，混入应用失败让游戏停在 broken mod state。
+    // 2027-01-01 恢复：ECO 21.3.3 已修复该启动崩溃（同上，构件 10737229），运行期与编译面同步到 21.3.3。
+    localRuntime 'curse.maven:neo-eco-ae-extension-1460639:10737229'
     // Neo ECO Prototype: the unofficial L1 add-on for NEO ECO (drives, energy cells, bulk matrices,
     // interfaces and a pattern provider below ECO's L4 tier). Dev-only like every other optional
     // compatibility target - it is not a published dependency of this mod, and nothing in src/ names
     // its types: the cell management terminal reaches the storage side through ECO's own classes, and
     // this add-on's L1 drive is an ECO storage host like any other. It is loaded so that enumeration
     // can be exercised against it.
-    // Hard gate: 它 1.5.8（2026-12-14，构件 10305475）的 mods.toml 声明 neoecoae [21.3.1,)，与上面那条 ECO 21.3.2
-    // 精确配对（1.5.1 时地板是 [21.3.0,)）；升 ECO 就必须同批升它，否则 FML 在预加载阶段按地板拦下；反过来装 1.4.3 配 21.3.0 也不行，它按
+    // Hard gate: 它 1.6.1（2026-12-31，构件 10765948）的 mods.toml 声明 neoecoae [21.3.3,)，与上面那条 ECO 21.3.3
+    // 精确配对（1.5.8 时地板是 [21.3.1,)）；升 ECO 就必须同批升它，否则 FML 在预加载阶段按地板拦下；反过来装 1.4.3 配 21.3.0 也不行，它按
     // 21.3.0 之前的 storage/** 老名字编译。1.3.6 起另有一项与本模组直接相关：SimplifyDriveBlockEntity
     // implements util.ICellHost 并补上 setCellStack(ItemStack)（我们在 issue #5 提的）。注意它的语义与
     // ECO 一致：清格传 null（EMPTY 会被 isItemValid 那道闸拒），占用时是替换而非拒绝。
     // 它在 GameTest 服务端起不来：发布件里引用了自己 jar 中不存在的 gametest 探针
     // （cn.dancingsnow.neoecoprototype.gametest.SupplyCellGuardProbe），模组构造阶段 NoClassDefFoundError。
     // 所以跑 GameTest 时加 -PnoNeoEcoPrototype 把它摘掉；普通 runClient/runServer 不受影响。
-    if (neoEcoRuntime && !project.hasProperty('noNeoEcoPrototype')) {
-        localRuntime 'curse.maven:neo-eco-prototype-1695260:10305475'   // 1.5.8（2026-12-14；原 1.5.1 = 9844567）
+    if (!project.hasProperty('noNeoEcoPrototype')) {
+        localRuntime 'curse.maven:neo-eco-prototype-1695260:10765948'   // 1.6.1（2026-12-31；原 1.5.8 = 10305475）
     }
     // MEGA Cells: ECO 的联动清单要求 4.11.0+（大宗盘与小型大宗矩阵），Neo ECO Prototype 也把它列为可选前置。
     // 只进开发环境。Modrinth 把该项目放在 id jjuIRIVr 下（slug 也是 megacells），RPG4EriK = 4.11.0 for
@@ -773,6 +807,18 @@ repositories {
             }
         }
         filter { includeGroup 'lumina1104vt' }
+    }
+    // Guide Mod Integration：GuideME 指南条件显隐附属，发布在它自己仓库的 GitHub Release 上
+    // （资产名 <mod_id>-1.21.1-neoforge-<version>.jar），由 JarJar 内嵌进本模组 jar。
+    exclusiveContent {
+        forRepository {
+            ivy {
+                url = 'https://github.com/xingluo01/Guide-Mod-Integration/releases/download/'
+                patternLayout { artifact 'v[revision]/[module]-1.21.1-neoforge-[revision].jar' }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeGroup 'io.github.lounode' }
     }
 }
 

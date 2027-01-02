@@ -67,6 +67,8 @@ public class DiskEncodingLogic implements InternalInventoryHost {
      * 是否停在过载编码模式。与上面两档同处一个理由：它也不在 AE2 的枚举里，但对玩家而言同样是「当前在哪一档」。
      */
     private boolean overloadedMode;
+    /** 是否停在谐振编码模式（处理模式衍生窗口的一种变体）。 */
+    private boolean resonatingMode;
     /**
      * 过载档每行是输出(1)还是输入(0)，逗号分隔、按行序；未写过的行缺位。
      *
@@ -92,9 +94,6 @@ public class DiskEncodingLogic implements InternalInventoryHost {
     private long selectedSerial;
     /** 管理终端新增搜索栏的搜索范围：只看输出、只看输入、或两者都看。 */
     private SearchScope searchScope = SearchScope.BOTH;
-    /** 「附加排序」开关（mod 档下组内按名字里的数值排）。原本是纯客户端视图状态，换屏即失，
-     * 所以并入这里才能跟着终端走。 */
-    private boolean naturalSort = true;
     /** 管理终端的「显示模式」。面板版存在 AE2 的配置管理器里（设置由部件注册），而无线宿主的配置管理器
      * 来自物品（ItemWT 只注册了排序/视图三项），读那项设置会抛 UnsupportedSettingException，
      * 连带把分组清单也发不出去——所以无线一律用这份本模组自己的值。 */
@@ -191,6 +190,8 @@ public class DiskEncodingLogic implements InternalInventoryHost {
     public void setChiselingMode(boolean v) { this.chiselingMode = v; saveChanges(); }
     public boolean isOverloadedMode() { return overloadedMode; }
     public void setOverloadedMode(boolean v) { this.overloadedMode = v; saveChanges(); }
+    public boolean isResonatingMode() { return resonatingMode; }
+    public void setResonatingMode(boolean v) { this.resonatingMode = v; saveChanges(); }
     public String getOverloadedSides() { return overloadedSides; }
     public void setOverloadedSides(String v) { this.overloadedSides = v == null ? "" : v; saveChanges(); }
     public String getOverloadedMatchModes() { return overloadedMatchModes; }
@@ -228,8 +229,6 @@ public class DiskEncodingLogic implements InternalInventoryHost {
     public void setSelectedSerial(long serial) { this.selectedSerial = serial; }
     public SearchScope getSearchScope() { return this.searchScope; }
     public void setSearchScope(SearchScope scope) { this.searchScope = scope; }
-    public boolean isNaturalSort() { return this.naturalSort; }
-    public void setNaturalSort(boolean naturalSort) { this.naturalSort = naturalSort; }
     public appeng.api.config.ShowPatternProviders getShownProviders() { return this.shownProviders; }
     public void setShownProviders(appeng.api.config.ShowPatternProviders shownProviders) {
         this.shownProviders = shownProviders;
@@ -257,6 +256,7 @@ public class DiskEncodingLogic implements InternalInventoryHost {
             this.chiselingMode = data.contains("chiselingMode") && data.getBoolean("chiselingMode");
             // 后加的键，旧存档里没有：缺键必须落回「不在过载档」与两张空表，不能直接 getBoolean/getString。
             this.overloadedMode = data.contains("overloadedMode") && data.getBoolean("overloadedMode");
+            this.resonatingMode = data.contains("resonatingMode") && data.getBoolean("resonatingMode");
             this.overloadedSides = data.contains("overloadedSides") ? data.getString("overloadedSides") : "";
             this.overloadedMatchModes = data.contains("overloadedMatchModes") ? data.getString("overloadedMatchModes") : "";
             this.substitute = data.getBoolean("substitute");
@@ -272,8 +272,6 @@ public class DiskEncodingLogic implements InternalInventoryHost {
                     && data.getBoolean("collapseVirtualPatterns");
             this.selectedSerial = data.getLong("selectedSerial");
             try { this.searchScope = SearchScope.valueOf(data.getString("searchScope")); } catch (IllegalArgumentException ignored) { this.searchScope = SearchScope.BOTH; }
-            // 缺键默认开（与按钮自己的默认一致），不能直接 getBoolean 把开关反过来。
-            this.naturalSort = !data.contains("naturalSort") || data.getBoolean("naturalSort");
             try {
                 this.shownProviders = appeng.api.config.ShowPatternProviders.valueOf(data.getString("shownProviders"));
             } catch (IllegalArgumentException ignored) {
@@ -295,6 +293,7 @@ public class DiskEncodingLogic implements InternalInventoryHost {
         data.putBoolean("advancedMode", this.advancedMode);
         data.putBoolean("chiselingMode", this.chiselingMode);
         data.putBoolean("overloadedMode", this.overloadedMode);
+        data.putBoolean("resonatingMode", this.resonatingMode);
         data.putString("overloadedSides", this.overloadedSides);
         data.putString("overloadedMatchModes", this.overloadedMatchModes);
         data.putBoolean("substitute", this.substitute);
@@ -305,7 +304,6 @@ public class DiskEncodingLogic implements InternalInventoryHost {
         data.putBoolean("collapseVirtualPatterns", this.collapseVirtualPatterns);
         data.putLong("selectedSerial", this.selectedSerial);
         data.putString("searchScope", this.searchScope.name());
-        data.putBoolean("naturalSort", this.naturalSort);
         data.putString("shownProviders", this.shownProviders.name());
         if (this.stonecuttingRecipeId != null) data.putString("stonecuttingRecipeId", this.stonecuttingRecipeId.toString());
         blankPatternInv.writeToNBT(data, "blankPattern", registries);

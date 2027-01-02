@@ -108,11 +108,15 @@ final class EncodingDiskListWidgets {
 
         // 编码按钮要不要直接落盘。这一步必须等过滤做完：玩家点按钮时看到的就是这份列表，早一帧算出来就可能
         // 把目标算成此刻已经看不到的那张盘。
-        // ① 写了 `@order`/`@顺位`：按列表顺序把一张填满再下一张；
-        // ② 其余：默认按剩余空间挑（大容量盘优先填）——**搜索只负责“剩哪几张”，不改变“写哪张”**。
+        // ① 搜索/标记输入为空时禁用基于标记匹配的自动上传，避免把配方胡乱写进同档位组里的某张盘；
+        //    手动点盘写盘不经过这里。
+        // ② 写了 `@order`/`@顺位`：按标记筛选后的列表顺序把一张填满再下一张；
+        // ③ 其余：默认按剩余空间挑（大容量盘优先填）——**搜索只负责“剩哪几张”，不改变“写哪张”**。
         //    tierGroupByUsage 遍历的就是已过滤的 diskEntries，所以“筛出两张、在这两张里挑少的”天然成立。
         long[] autoDisks;
-        if (query.preferOrder()) {
+        if (!query.isActive()) {
+            autoDisks = new long[0];
+        } else if (query.preferOrder()) {
             autoDisks = capCandidates(diskEntries.stream().mapToLong(DiskListPanel.DiskEntry::serial).toArray());
         } else {
             autoDisks = tierGroupByUsage();
@@ -152,7 +156,7 @@ final class EncodingDiskListWidgets {
      * 后果就是上面那句「盘明明对得上、点编写样板却没反应」。</p>
      *
      * <p>两个来源都拿不到时返回 null：空盘（既没标记也没锁类型）。反查链在
-     * {@code DiskMarkRules.patternTypeForMark}：雕凿的固定字面量、{@code #mode:<模式>} 与
+     * {@code DiskMarkRules.patternTypeForMark}：雕凿类别与旧模式字面量、{@code #mode:<模式>} 与
      * {@code #<配方类别>} 三种写法都认。</p>
      */
     @Nullable

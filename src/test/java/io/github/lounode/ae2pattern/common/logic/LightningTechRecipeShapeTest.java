@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 闪电科技三台磁盘版供应器的配方形状：都按「上游原设备 + 16K 样板磁盘」这一条口径写。
+ * 闪电科技三台磁盘版供应器的配方形状：都按「上游原设备 + 样板磁盘供应器升级」这一条口径写。
  *
  * <p>钉两件事：本仓三份形状一致，以及每份引用的上游物品正是上游那份配方的产物——上游改名或本仓写错 id
  * 都会在这里断。</p>
@@ -40,7 +40,7 @@ class LightningTechRecipeShapeTest {
             var ingredients = json.getAsJsonArray("ingredients");
             assertEquals(2, ingredients.size(), name);
             String upstream = ingredients.get(0).getAsJsonObject().get("item").getAsString();
-            assertEquals("ae2_pattern_disk:pattern_disk_16k",
+            assertEquals("ae2_pattern_disk:extended_pattern_disk_provider_upgrade",
                     ingredients.get(1).getAsJsonObject().get("item").getAsString(), name);
             assertEquals("ae2_pattern_disk:" + name,
                     json.getAsJsonObject("result").get("id").getAsString(), name);

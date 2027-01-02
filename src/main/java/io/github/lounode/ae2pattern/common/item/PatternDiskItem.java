@@ -1,24 +1,34 @@
 package io.github.lounode.ae2pattern.common.item;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
 import appeng.api.crafting.IPatternDetails;
+import appeng.api.stacks.GenericStack;
+import appeng.core.AppEng;
+import appeng.items.storage.StorageCellTooltipComponent;
 
 import io.github.lounode.ae2pattern.api.PatternClassifier;
 import io.github.lounode.ae2pattern.api.PatternDiskApi;
 import io.github.lounode.ae2pattern.api.IPatternDisk;
 import io.github.lounode.ae2pattern.api.PatternDiskContents;
 import io.github.lounode.ae2pattern.common.pattern.PatternDiskTier;
+import io.github.lounode.ae2pattern.integration.ae2cs.AecsSoftDep;
+import io.github.lounode.ae2pattern.integration.ae2cs.ResonatingPatterns;
 import io.github.lounode.ae2pattern.AEPatternRegistries;
 
 /**
@@ -42,6 +52,14 @@ public class PatternDiskItem extends Item implements IPatternDisk {
 
     public PatternDiskTier tier() {
         return tier;
+    }
+
+    @Override
+    public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
+        if (AecsSoftDep.supportsResonatingProvider()) {
+            return ResonatingPatterns.tryMarkFace(stack, context);
+        }
+        return InteractionResult.PASS;
     }
 
     public int capacity() {
@@ -83,6 +101,7 @@ public class PatternDiskItem extends Item implements IPatternDisk {
     public static final String ADVANCED_PROCESSING_PATTERN = "advanced_ae:adv_processing_pattern";
     public static final String CHISELING_PATTERN = "rechiseledae:chiseling_pattern";
     public static final String OVERLOAD_PATTERN = "ae2lt:overload_pattern";
+    public static final String RESONATING_PATTERN = "ae2cs:resonating_pattern";
     public static final String OMNIVERSAL_PATTERN = "useless_mod:omniversal_pattern";
 
     private static final Map<String, KnownType> KNOWN_TYPES = Map.of(
@@ -98,6 +117,8 @@ public class PatternDiskItem extends Item implements IPatternDisk {
             // AE2 Lightning Tech 的过载样板：同样是它自己的物品，由本终端的「过载」档编出，每槽带
             // 「输入/输出」与组件匹配模式。
             OVERLOAD_PATTERN, new KnownType(7, "ae2_pattern_disk.tooltip.type.overloaded"),
+            // AE2 Crystal Science 的谐振样板：处理样板的扩展类型，编码侧在「处理」衍生窗口里编出。
+            RESONATING_PATTERN, new KnownType(9, "ae2_pattern_disk.tooltip.type.resonating"),
             // Useless Mod 的万象样板：先占位——类型表与覆盖层就位，编码侧等接上它的
             // OmniversalPatternData 再补。未装该模组时这个类型永远不会出现。
             OMNIVERSAL_PATTERN, new KnownType(8, "ae2_pattern_disk.tooltip.type.omniversal"));
@@ -265,6 +286,47 @@ public class PatternDiskItem extends Item implements IPatternDisk {
         } else {
             tooltip.add(Component.translatable("ae2_pattern_disk.tooltip.untyped").withStyle(ChatFormatting.DARK_GRAY));
         }
+    }
+
+    /**
+     * tooltip 里最多预览前几条配方的主产物：够玩家在背包里认出这张盘装了什么，又不至于把长列表糊在屏幕上。
+     */
+    public static final int TOOLTIP_OUTPUT_LIMIT = 5;
+
+    /**
+     * 用 AE2 存储元件同款的物品预览展示盘上前几条配方的主产物：图标横排、角标标出数量，超出时带省略号。
+     *
+     * <p>解码要查配方表，需要世界；没有世界（如启动期建搜索树或专用服务端）时返回空。走
+     * {@link PatternDiskApi#decodePatterns} 的缓存是因为 tooltip 每帧都会重建，不能让一张大容量的盘
+     * 每次都把整盘样板重新解一遍。</p>
+     */
+    @Override
+    public Optional<TooltipComponent> getTooltipImage(ItemStack stack) {
+        var contents = contents(stack);
+        if (contents.isEmpty()) {
+            return Optional.empty();
+        }
+        var level = AppEng.instance().getClientLevel();
+        if (level == null) {
+            return Optional.empty();
+        }
+        var outputs = new ArrayList<GenericStack>(TOOLTIP_OUTPUT_LIMIT);
+        boolean hasMore = false;
+        for (var details : PatternDiskApi.decodePatterns(contents, level)) {
+            var primary = details.getPrimaryOutput();
+            if (primary == null) {
+                continue;
+            }
+            if (outputs.size() >= TOOLTIP_OUTPUT_LIMIT) {
+                hasMore = true;
+                break;
+            }
+            outputs.add(primary);
+        }
+        if (outputs.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new StorageCellTooltipComponent(List.of(), outputs, hasMore, true));
     }
 
     private static Component typeName(String type) {

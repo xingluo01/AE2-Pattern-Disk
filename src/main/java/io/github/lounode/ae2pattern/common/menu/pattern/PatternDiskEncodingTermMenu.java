@@ -73,6 +73,7 @@ import appeng.menu.slot.RestrictedInputSlot;
 import appeng.parts.encoding.EncodingMode;
 import appeng.util.ConfigInventory;
 
+import io.github.lounode.ae2pattern.integration.ae2cs.AecsSoftDep;
 import io.github.lounode.ae2pattern.integration.advancedae.AdvPatternSupport;
 import io.github.lounode.ae2pattern.integration.polymorph.PolymorphCompat;
 import io.github.lounode.ae2pattern.integration.rechiseledae.ChiselingPatternEncoder;
@@ -260,6 +261,7 @@ public class PatternDiskEncodingTermMenu extends EncodingTermStateMenu implement
         registerClientAction(ACTION_SET_ADVANCED_SIDE, AdvancedSideChange.class,
                 change -> applyAdvancedSide(change.input(), change.side()));
         registerClientAction(ACTION_SET_OVERLOADED_MODE, Boolean.class, this::setOverloadedMode);
+        registerClientAction(ACTION_SET_PROCESSING_VARIANT, String.class, this::handleProcessingVariantAction);
         registerClientAction(ACTION_SET_OVERLOADED_ROW, OverloadedRowChange.class,
                 change -> applyOverloadedRow(change.row(), change.output(), change.ignoreComponents()));
         registerClientAction(ACTION_CLEAR, this::clear);
@@ -345,40 +347,20 @@ public class PatternDiskEncodingTermMenu extends EncodingTermStateMenu implement
     }
 
     /**
-     * 过载档的编码：把面板上每行的「输入/输出 + 组件匹配」与输出栏那张样板并成一枚过载样板。
-     *
-     * <p>待接：AE2LT 的模型里过载样板必须带一份「源样板快照」（它自己的编码器也是「拿一张源样板转出
-     * 来」），而源快照要从一个 ItemStack 取。面板与档位、存储都已就位，就差这一步接线——需要
-     * {@code compileOnly} 上 AE2LT 才能在隔离包里调它的 Builder API（照 Rechiseled 那套）。
-     * 在那之前这里返回 null，等于「编不出来」，{@code encode()} 会经
-     * 这几点不再单独出声（对应档位的空转在 AE2 原生里同样静默）。</p>
+     * 过载档的编码入口：实际编码由 {@link PatternEncodingLogic#encodeOverloadedPattern} 完成，
+     * 这里只取当前编辑区内容与折叠后的衍生行表。
      */
     @Nullable
     private ItemStack encodeOverloadedPattern() {
-        // 源就是输出栏那张样板：摊行读的也是它（见 seedOverloadedRowsFromPattern），两边必须同源，
-        // 否则行的下标对上的是另一张样板的槽。
-        var source = dock.encoded();
-        if (source.isEmpty() || !PatternDetailsHelper.isEncodedPattern(source)) {
+        var content = patternEncodingLogic.buildProcessingContent();
+        if (content == null) {
             return null;
         }
-        int rows = overloadedRowCount();
-        if (rows <= 0) {
-            // 一行都没摊出来 = 进档时输出栏那张样板 AE2LT 解不开（那时它不会写下任何行）。
+        var rows = derivedProcessingRows();
+        if (rows.isEmpty()) {
             return null;
         }
-        var isOutput = new boolean[rows];
-        var ignoresComponents = new boolean[rows];
-        for (int row = 0; row < rows; row++) {
-            isOutput[row] = overloadedRowIsOutput(row);
-            ignoresComponents[row] = overloadedRowIgnoresComponents(row);
-        }
-        return OverloadPatterns.encode(source, isOutput, ignoresComponents, getLevel());
-    }
-
-    /** 过载档已摊出的行数。两张表按行序记，项数就是行数（没进过档、或样板解不开时是 0）。 */
-    private int overloadedRowCount() {
-        var sides = this.overloadedSides;
-        return sides == null || sides.isEmpty() ? 0 : sides.split(",").length;
+        return patternEncodingLogic.encodeOverloadedPattern(content, rows, this::overloadedRowIgnoresComponents);
     }
 
     /** 四套编码的实现已搬去 {@link PatternEncodingLogic}，这里只留一个引用。 */
@@ -400,7 +382,7 @@ public class PatternDiskEncodingTermMenu extends EncodingTermStateMenu implement
         // 雕凿档的产物不从输出栏那张样板推，而是由选中的候选项直接决定（它自己记着「把谁雕成谁」），所以
         // 在这里就把结果定下来，后面扣空白样板与顺位写盘那段照旧复用。与高级档同理：不先判的话会落到
         // patternEncodingLogic 的默认分支上（雕凿档下 mode 仍停在 CRAFTING）。
-        ItemStack encodedPattern = this.overloadedMode
+        ItemStack encodedPattern = this.mode == EncodingMode.PROCESSING && this.overloadedMode
                 ? encodeOverloadedPattern()
                 : this.chiselingMode
                         ? encodeChiselingPattern()
@@ -568,11 +550,10 @@ public class PatternDiskEncodingTermMenu extends EncodingTermStateMenu implement
     /**
      * 菜单要不要给宿主摆升级槽。
      *
-     * <p>默认不摆：面板版终端的高级编码能力不由升级卡给（产品口径），所以连槽都不出。无线版覆盖成
-     * true——那边要放 AdvancedAE 的高级样板编码器。</p>
+     * <p>面板版与无线版都要：升级槽里安插对应编码器/转换器后，处理模式浮窗与谐振模式才会开放。</p>
      */
     protected boolean supportsUpgradeSlots() {
-        return false;
+        return true;
     }
 
     /**
@@ -619,6 +600,9 @@ public class PatternDiskEncodingTermMenu extends EncodingTermStateMenu implement
         public boolean mayPlace(ItemStack stack) {
             if (super.mayPlace(stack)) {
                 return true;
+            }
+            if (AecsSoftDep.isResonatingConverter(stack)) {
+                return isActive();
             }
             // 回退只补「物品类型」那一条闸（AE2 只认 UpgradeCardItem）；其余闸在 super 里都是私有的，
             // 这里自己重放一遍，免得把卡放进一个已经被禁用/收起或不允许编辑的格里。
@@ -782,6 +766,8 @@ public class PatternDiskEncodingTermMenu extends EncodingTermStateMenu implement
     protected boolean hasNetworkQuickMoveTarget() {
         return true;
     }
+
+    public IPatternDiskTerminalHost getTerminalHost() { return host; }
 
     public FakeSlot[] getCraftingGridSlots() { return craftingGridSlots; }
     public FakeSlot[] getProcessingInputSlots() { return processingInputSlots; }

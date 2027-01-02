@@ -74,6 +74,8 @@ import appeng.parts.encoding.EncodingMode;
 import appeng.util.ConfigInventory;
 
 import io.github.lounode.ae2pattern.integration.advancedae.AdvPatternSupport;
+import io.github.lounode.ae2pattern.integration.ae2cs.AecsSoftDep;
+import io.github.lounode.ae2pattern.integration.ae2cs.ResonatingPatterns;
 import io.github.lounode.ae2pattern.integration.polymorph.PolymorphCompat;
 import io.github.lounode.ae2pattern.integration.rechiseledae.ChiselingPatternEncoder;
 import io.github.lounode.ae2pattern.integration.rechiseledae.ChiselingRecipes;
@@ -613,6 +615,7 @@ public abstract class EncodingTermStateMenu extends EncodingTierMenuState {
             this.advancedMode = encodingLogic.isAdvancedMode();
             this.chiselingMode = encodingLogic.isChiselingMode();
             this.overloadedMode = encodingLogic.isOverloadedMode();
+            this.resonatingMode = encodingLogic.isResonatingMode();
             // 两张行表也回读：它们是服务端权威（客户端点一下只是先改自己的那份），关屏重开要从 logic 拉回来。
             this.overloadedSides = encodingLogic.getOverloadedSides();
             this.overloadedMatchModes = encodingLogic.getOverloadedMatchModes();
@@ -645,6 +648,8 @@ public abstract class EncodingTermStateMenu extends EncodingTierMenuState {
             if ((!this.chiselingModeAvailable || !CHISELING_TIER_ENABLED) && this.chiselingMode) {
                 this.setChiselingMode(false);
             }
+            ProcessingVariantSupport.syncAvailability(this,
+                    ResonatingPatterns.isAvailable() && AecsSoftDep.hasResonatingConverter(host.getUpgrades()));
             // 放在可用性回读之后：切到某一个额外档之前得先知道那一档在不在（升级槽里有没有那枚编码器）。
             // 也必须留在 super.broadcastChanges() 之后：AE2 在那一句里先发 @GuiSync 数据、再发槽刷新，
             // 两者同 tick 按序下发。挪到它之前的话，客户端会先收到槽、后收到 chiselingInputRevision，
@@ -669,15 +674,7 @@ public abstract class EncodingTermStateMenu extends EncodingTierMenuState {
         // 这里也归一一次，不只依赖 broadcastChanges 那条路——只在一边归一，另一边就会停在两块同坐标
         // 面板叠画的状态上。优先级固定为「高级 > 雕凿 > 过载」（与屏幕上 extraTiers 的排序一致），
         // 每次只关一个：关掉的那个会写回 logic，权威值变假后不会再触发，收敛即停。
-        if (this.advancedMode && this.chiselingMode) {
-            this.setAdvancedMode(false);
-        }
-        if (this.advancedMode && this.overloadedMode) {
-            this.setAdvancedMode(false);
-        }
-        if (this.chiselingMode && this.overloadedMode) {
-            this.setChiselingMode(false);
-        }
+        ProcessingVariantSupport.normalizeMutex(this);
     }
 
     @Override

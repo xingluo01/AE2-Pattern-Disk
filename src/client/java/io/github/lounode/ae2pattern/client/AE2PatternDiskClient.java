@@ -41,7 +41,10 @@ import io.github.lounode.ae2pattern.integration.ae2wtlib.PatternDiskWirelessEnco
 import io.github.lounode.ae2pattern.integration.ae2wtlib.PatternDiskWirelessManagementTermMenu;
 import io.github.lounode.ae2pattern.integration.ae2wtlib.CellManagementWirelessTermMenu;
 import io.github.lounode.ae2pattern.AEPatternRegistries;
+import io.github.lounode.ae2pattern.client.integration.ae2cs.ResonatingDiskClientEvents;
+import io.github.lounode.ae2pattern.client.integration.ae2cs.ResonatingDiskHighlighter;
 import io.github.lounode.ae2pattern.client.integration.ae2cs.ResonatingPatternDiskProviderScreen;
+import io.github.lounode.ae2pattern.integration.ae2cs.AecsSoftDep;
 import io.github.lounode.ae2pattern.integration.ae2cs.resonating.ResonatingPatternDiskProviderMenu;
 import io.github.lounode.ae2pattern.integration.ae2cs.resonating.ResonatingPatternDiskProviderRegistrations;
 
@@ -71,6 +74,11 @@ public class AE2PatternDiskClient {
         // 退出世界时把「钉住」的高亮一并清掉：钉子只按维度 + 坐标记，换个存档就会指到别人身上。
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) -> DriveHighlight.clearPinned());
+        // 谐振样板磁盘的 Shift+滚轮选槽位与目标面高亮；AECS 不在时整段跳过。
+        if (AecsSoftDep.supportsResonatingProvider()) {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ResonatingDiskClientEvents::onMouseScroll);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ResonatingDiskHighlighter::onRenderLevelStage);
+        }
     }
 
     /**
@@ -167,6 +175,9 @@ public class AE2PatternDiskClient {
         registerMeteoriteProviderScreen(event);
         registerResonatingProviderScreen(event);
         registerLightningProviderScreens(event);
+        if (io.github.lounode.ae2pattern.integration.neoecoae.EcoPatternDiskBusRegistrations.isRegistered()) {
+            io.github.lounode.ae2pattern.client.integration.neoecoae.EcoPatternDiskBusClient.registerScreens(event);
+        }
     }
 
     /**

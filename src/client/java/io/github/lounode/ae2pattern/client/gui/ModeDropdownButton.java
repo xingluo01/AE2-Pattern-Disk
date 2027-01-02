@@ -184,6 +184,7 @@ public final class ModeDropdownButton extends StatesIconButton {
         if (index < 0) {
             return false;
         }
+        ButtonSound.playClick();
         choices().get(index).onPick().run();
         this.menuOpen = false;
         return true;

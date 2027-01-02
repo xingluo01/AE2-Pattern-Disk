@@ -21,19 +21,33 @@ The ME Pattern Disk Encoding Terminal adds pattern disk support to the <ItemLink
 - Blank patterns live in a real slot: up to 4 of them, refilled from the ME network and spent before the network when you encode or take a pattern off a disk - the network refills that slot and is drawn on directly once it is empty. You can drop patterns in yourself or take them out. Blank patterns returned after a write or an upload go into this slot first and overflow to the network only once it is full.
 - Processing mode has three further tools - multiply, divide and merge same items - for scaling a recipe's multiplier or merging input and output slots that hold the same item. The buttons' tooltips give the multipliers.
 
-**Merge same items** decides how identical items are written down: with it on, inputs and outputs holding the same item are folded into one slot; with it off, the recipe keeps as many slots as it has, both when a recipe is imported from JEI or EMI and when the pattern is encoded. AE2 itself merges identical inputs when it reads a pattern back, so crafting behaves the same either way - the difference is the structure the pattern is written with, and what the editing area shows. In advanced mode the faces are assigned per item, so two input slots holding the same item share one face. The overloaded tier lays items out row by row and does not take part in merging.
+**Merge same items** decides how identical items are written down: with it on, inputs and outputs holding the same item are folded into one slot; with it off, the recipe keeps as many slots as it has, both when a recipe is imported from JEI or EMI and when the pattern is encoded. AE2 itself merges identical inputs when it reads a pattern back, so crafting behaves the same either way - the difference is the structure the pattern is written with, and what the editing area shows. In advanced mode the faces are assigned per item, so two input slots holding the same item share one face.
 
 ## Encoding modes and the output slot
 
-Three more modes (advanced, chiseling, overloaded) appear once the matching encoder from another mod sits in an upgrade slot, and **dropping an encoded pattern into the output slot switches the terminal to that pattern's mode** - overloaded lays out each row's items with its input and output, advanced reads each slot's face back, chiseling works out what is being chiseled into what. Taking the pattern away, or clearing it to a blank pattern, does not switch the mode; a tier whose
-encoder is not in the upgrade slot is not switched to either.
+There are four regular modes (crafting, processing, smithing, stonecutting); chiseling is an extra mode that appears once the matching encoder sits in an upgrade slot.
+
+**In processing mode** a derived window appears on the left:
+
+- Four buttons along the top choose the processing type to encode: regular processing, advanced, overloaded or resonating.
+- Below them, inputs followed by outputs are listed vertically, three rows visible and scrollable. This is a read-only preview; editing stays in the central processing panel and both views share the same data.
+- Advanced: seven direction buttons (adjacent / north / south / west / east / up / down) expand further left of each input row to set that input's face; multiple input slots holding the same item share a face.
+- Overloaded: each row gets a toggle for ignoring component (NBT) matching.
+- Resonating: no extra adjustment.
+
+Advanced and overloaded require AdvancedAE's advanced pattern encoder and AE2 Lightning Tech's overloaded pattern encoder respectively; resonating works with AE2 Crystal Science installed and needs no encoder card.
+
+**Dropping an encoded pattern into the output slot switches the terminal to that pattern's mode** and lays out the editing area from it: advanced / overloaded / resonating switch to processing mode and restore the grid plus their own settings, while chiseling works out what is being chiseled into what and selects the input and output. There is no need to switch modes first.
 
 | Pattern | Mode it switches to |
 | --- | --- |
 | Crafting / processing / smithing / stonecutting pattern | the matching mode |
-| Advanced processing pattern | Advanced |
+| Advanced processing pattern | Processing (Advanced) |
 | Chiseling pattern | Chiseling |
-| Overloaded pattern | Overloaded |
+| Overloaded pattern | Processing (Overloaded) |
+| Resonating processing pattern | Processing (Resonating) |
+
+Taking the pattern away, or clearing it to a blank pattern, does not switch the mode; it also does not switch when the chiseling encoder is absent or AE2 Crystal Science is unavailable.
 
 The terminal scans the whole ME network for pattern disks; pick one and the pattern can be written onto it, or the patterns it holds reviewed and tidied.
 
@@ -53,9 +67,7 @@ mark.
 
 ### Sorting
 
-When the item grid sorts by mod, an extra "additional sort" toggle appears (on by default): within a mod it looks at the tier word in the name, then groups names that match once the numbers are removed, and orders each group by the numbers in the name - so different capacities of the same series stay next to each other and `16k` no longer comes before `1k`. Both the tier table and which names take part in the numeric level live in `config/ae2_pattern_disk-client.toml` (the file's comments explain the syntax); turning the toggle off falls back to AE2's original two levels (mod, then literal name).
-
-It stays hidden in the other sort modes. The same toggle governs the patterns inside each disk on the management terminal.
+"Additional sort" (on by default) is now controlled by `additional_sort.enabled` in the client config `config/ae2_pattern_disk-client.toml`; the terminals no longer show an on-screen toggle. When enabled, every AE screen that sorts by mod uses it persistently: within a mod it looks at the tier word in the name, then groups names that match once the numbers are removed, and orders each group by the numbers in the name - so different capacities of the same series stay next to each other and `16k` no longer comes before `1k`. The tier table and which names take part in the numeric level live in the same file (its comments explain the syntax); turning it off falls back to AE2's original two levels (mod, then literal name). Patterns inside each disk on the management terminal follow the same rule.
 
 ### Write results
 
@@ -83,6 +95,7 @@ group. An empty disk - no mark, no lock - belongs to no group and is never writt
 | Chiseling | Chiseling pattern | `rechiseledae:chiseling_pattern` |
 | Advanced | Advanced processing pattern | `advanced_ae:adv_processing_pattern` |
 | Overloaded | Overloaded pattern | `ae2lt:overload_pattern` |
+| Resonating | Resonating processing pattern | `ae2cs:resonating_pattern` |
 
 ## Uploading to NEO ECO
 

@@ -3,6 +3,8 @@ package io.github.lounode.ae2pattern.integration.ae2cs;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ItemLike;
 
 import appeng.api.upgrades.IUpgradeInventory;
@@ -39,6 +41,9 @@ public final class AecsSoftDep {
     private static final ResourceLocation OVERLOAD_CARD_ID = ResourceLocation.parse("ae2cs:overload_card");
     /** 晶体催生卡：贴在晶体催生仓旁边时提高生长值。 */
     private static final ResourceLocation CRYSTAL_GROWTH_CARD_ID = ResourceLocation.parse("ae2cs:crystal_growth_card");
+    /** 谐振样板转换器：装进终端的升级槽后，谐振编码模式才会被激活。 */
+    private static final ResourceLocation RESONATING_CONVERTER_ID = ResourceLocation.parse(
+            "ae2cs:resonating_pattern_converter");
 
     private static volatile Boolean present;
 
@@ -47,6 +52,8 @@ public final class AecsSoftDep {
     private static volatile Item overloadCard;
     private static volatile boolean crystalGrowthCardResolved;
     private static volatile Item crystalGrowthCard;
+    private static volatile boolean resonatingConverterResolved;
+    private static volatile Item resonatingConverter;
 
     private AecsSoftDep() {}
 
@@ -111,6 +118,47 @@ public final class AecsSoftDep {
     public static int installedOverloadCards(IUpgradeInventory upgrades) {
         var card = overloadCard();
         return card == null ? 0 : upgrades.getInstalledUpgrades(card);
+    }
+
+    /** 给 {@code machine} 挂上谐振样板转换器，上限 {@code maxCards} 张。模组或物品缺席时安静退场。 */
+    public static void registerResonatingConverter(ItemLike machine, int maxCards) {
+        var converter = resonatingConverter();
+        if (converter == null) {
+            return;
+        }
+        Upgrades.add(converter, machine, maxCards);
+    }
+
+    /** 升级库存里是否装着谐振样板转换器；未装该模组（或物品缺失）时恒为 false。 */
+    public static boolean hasResonatingConverter(IUpgradeInventory upgrades) {
+        if (!isLoaded()) {
+            return false;
+        }
+        for (var stack : upgrades) {
+            if (isResonatingConverter(stack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 按物品 id 识别谐振样板转换器：它不继承升级卡基类，不能只靠 AE2 的升级登记表。 */
+    public static boolean isResonatingConverter(ItemStack stack) {
+        return !stack.isEmpty() && RESONATING_CONVERTER_ID.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+    }
+
+    /** 按 id 取谐振样板转换器，取不到返回 {@code null}。 */
+    @Nullable
+    public static Item resonatingConverter() {
+        if (!isLoaded()) {
+            return null;
+        }
+        if (!resonatingConverterResolved) {
+            var item = BuiltInRegistries.ITEM.get(RESONATING_CONVERTER_ID);
+            resonatingConverter = item == null || item == Items.AIR ? null : item;
+            resonatingConverterResolved = true;
+        }
+        return resonatingConverter;
     }
 
     /**

@@ -3,7 +3,7 @@
   "category": "misc",
   "ingredients": [
     { "item": "ae2cs:resonating_pattern_provider" },
-    { "item": "ae2_pattern_disk:pattern_disk_16k" }
+    { "item": "ae2_pattern_disk:extended_pattern_disk_provider_upgrade" }
   ],
   "result": {
     "count": 1,

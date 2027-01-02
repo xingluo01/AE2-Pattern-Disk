@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "ae2_pattern_disk:block/matter_warping_matrix_pattern_disk_storage",
+    "particle": "ae2_pattern_disk:block/matter_warping_matrix_pattern_disk_storage"
+  }
+}

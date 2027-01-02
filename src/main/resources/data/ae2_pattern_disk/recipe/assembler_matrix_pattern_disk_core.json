@@ -1,0 +1,39 @@
+{
+  "type": "extendedae:crystal_assembler",
+  "input_items": [
+    {
+      "amount": 1,
+      "ingredient": {
+        "item": "extendedae:assembler_matrix_wall"
+      }
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "item": "ae2_pattern_disk:pattern_disk_provider"
+      }
+    },
+    {
+      "amount": 6,
+      "ingredient": {
+        "item": "ae2:yellow_lumen_paint_ball"
+      }
+    },
+    {
+      "amount": 1,
+      "ingredient": {
+        "item": "ae2:engineering_processor"
+      }
+    }
+  ],
+  "output": {
+    "count": 1,
+    "id": "ae2_pattern_disk:assembler_matrix_pattern_disk_core"
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "extendedae"
+    }
+  ]
+}

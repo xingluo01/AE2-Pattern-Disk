@@ -71,6 +71,11 @@ public interface IPatternEncodingHost {
      */
     boolean isAdvancedMode();
 
+    /** 是否停在谐振编码模式：把处理样板编成 AE2CS 的谐振样板。 */
+    default boolean isResonatingMode() {
+        return false;
+    }
+
     /**
      * 编辑区每个输入槽分配的面，按 {@link AEKey} 索引；没分配（相邻）的不放键。
      *

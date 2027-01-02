@@ -38,7 +38,7 @@ public class PatternDiskEncodingTerminalPart extends AbstractTerminalPart
     private final DiskEncodingLogic logic = new DiskEncodingLogic(this);
 
     /**
-     * 升级槽：装上高级样板编码器，编码终端才会多出高级编码模式（那是唯一的要求，没有别的用途）。
+     * 升级槽：高级/过载/雕凿样板编码器与谐振样板转换器各占一格，装上对应升级后才会出现相应的编码模式。
      *
      * <p>库存建在部件自己身上而不是物品栈里——它得跟着这台装在世界里的终端走，拆下来时连带掉出。</p>
      */
@@ -46,7 +46,7 @@ public class PatternDiskEncodingTerminalPart extends AbstractTerminalPart
 
     public PatternDiskEncodingTerminalPart(IPartItem<?> partItem) {
         super(partItem);
-        this.upgrades = UpgradeInventories.forMachine(partItem.asItem(), 1, this::markForSave);
+        this.upgrades = UpgradeInventories.forMachine(partItem.asItem(), 4, this::markForSave);
     }
 
     @Override

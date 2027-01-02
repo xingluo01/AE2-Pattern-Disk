@@ -52,6 +52,12 @@
         "ae2_pattern_disk:pattern_type": 8
       },
       "model": "ae2_pattern_disk:item/pattern_disk_1k_omniversal"
+    },
+    {
+      "predicate": {
+        "ae2_pattern_disk:pattern_type": 9
+      },
+      "model": "ae2_pattern_disk:item/pattern_disk_1k_resonating"
     }
   ]
 }

@@ -172,7 +172,7 @@ final class DiskTableWidgets {
 
     DiskTableWidgets(ScreenStyle style, PatternDiskManagementTermMenu menu, WidgetContainer widgets,
             DiskToolbarWidgets toolbar, Supplier<SortOrder> sortBy, Supplier<SortDir> sortDir,
-            BooleanSupplier naturalSort, IntFunction<DiskListPanel.DiskEntry> diskEntryAt,
+            IntFunction<DiskListPanel.DiskEntry> diskEntryAt,
             BooleanSupplier diskSearchActive, Supplier<DiskEntryFilter.Query> diskSearchQuery,
             Supplier<long[]> tierGroupByUsage, Function<long[], long[]> capCandidates,
             OverlayRenderer overlayRenderer) {
@@ -184,7 +184,7 @@ final class DiskTableWidgets {
         this.tierGroupByUsage = tierGroupByUsage;
         this.capCandidates = capCandidates;
         this.overlayRenderer = overlayRenderer;
-        this.patternView = new DiskPatternView(sortBy, sortDir, naturalSort);
+        this.patternView = new DiskPatternView(sortBy, sortDir);
 
         // 表外壳的切片与从它们反推的几何：全部读自样式文档（images 与调色板）。文档缺键会直接抛
         // IllegalStateException、界面开不出来——这是有意口径：静默降级只会画出一半底图。
@@ -314,6 +314,10 @@ final class DiskTableWidgets {
                     }
                 }
             }
+        } else if (!diskSearchQuery.get().isActive()) {
+            // 搜索/标记输入为空：不启用基于标记匹配的自动上传（含 @order 分支），
+            // 避免把编码结果胡乱写进某一组盘；显式选中的盘仍走上一个分支，不受影响。
+            return capCandidates.apply(new long[0]);
         } else if (diskSearchQuery.get().preferOrder()) {
             // 没选中盘、且写了 {@code @order}/{@code @顺位}：按表格行序把一张填满再下一张（与玩家看到的顺序一致）。
             // 默认不写这个修饰词，所以“筛了盘之后写哪张”仍然是按剩余空间挑（与编码终端同口径）。

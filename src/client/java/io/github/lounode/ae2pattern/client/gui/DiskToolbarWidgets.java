@@ -1,7 +1,6 @@
 package io.github.lounode.ae2pattern.client.gui;
 
 import java.util.List;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -29,9 +28,9 @@ import io.github.lounode.ae2pattern.common.menu.pattern.PatternDiskManagementTer
  * 不再让屏幕为了同步去放宽一堆 {@code private}。{@code updateBeforeRender} 里那段服务端镜像跟随、以及原先
  * 散在五个回调里的同一行 {@code sendViewStateToServer(...)}，都收在这里。</p>
  *
- * <p><b>不持有屏幕</b>：只注入菜单、控件容器、工具栏挂载回调、附加排序按钮与 {@code naturalSortEnabled}
- * 的取值回调。控件回显直接落在自己这几枚按钮字段上，不需要回调；{@code DiskTableWidgets} 只读这里五个
- * getter（不超过 5 个成员），随帧变化的值由这些 getter 现取。</p>
+ * <p><b>不持有屏幕</b>：只注入菜单、控件容器与工具栏挂载回调。控件回显直接落在自己这几枚按钮字段上，
+ * 不需要回调；{@code DiskTableWidgets} 只读这里五个 getter（不超过 5 个成员），随帧变化的值由这些 getter
+ * 现取。</p>
  *
  * <p><b>控件顺序即清单</b>：构造器里 {@code addToLeftToolbar} / {@code widgets.add*} 的先后与屏幕原样一致——
  * 它们决定渲染层级与输入命中，不能重排。</p>
@@ -53,10 +52,6 @@ final class DiskToolbarWidgets {
     private final PatternDiskManagementTermMenu menu;
     private final WidgetContainer widgets;
     private final Consumer<Button> addToLeftToolbar;
-    /** 回传视图状态时要带的「附加排序」现值（屏幕的 {@code naturalSortEnabled()}）。 */
-    private final BooleanSupplier naturalSort;
-    /** 父屏那枚附加排序按钮：服务端回推后由本类回显，不从屏幕反查。 */
-    private final NaturalSortButton naturalSortButton;
 
     /** 「显示模式」按钮：与 AE2 样板访问终端共用同一个服务端设置。 */
     private final SettingToggleButton<ShowPatternProviders> showProvidersButton;
@@ -82,8 +77,6 @@ final class DiskToolbarWidgets {
             .ae2pattern.common.menu.pattern.DiskEncodingLogic.SearchScope.BOTH;
     private io.github.lounode.ae2pattern.common.menu.pattern.DiskEncodingLogic.SearchScope lastServerSearchScope = io.github.lounode
             .ae2pattern.common.menu.pattern.DiskEncodingLogic.SearchScope.BOTH;
-    /** 服务端上次给的「附加排序」开关值；它一变就说明该跟随服务端。 */
-    private boolean lastServerNaturalSort = true;
     /** 服务端镜像的显示模式档位；只在它真的变了时跟随，免得本地点完那两帧被旧值拉回去。 */
     private ShowPatternProviders lastServerShownProviders = ShowPatternProviders.VISIBLE;
     /** 搜索栏里的文本；空白表示不过滤。 */
@@ -96,13 +89,10 @@ final class DiskToolbarWidgets {
     private long selectedSerial;
 
     DiskToolbarWidgets(PatternDiskManagementTermMenu menu, WidgetContainer widgets,
-            Consumer<Button> addToLeftToolbar, NaturalSortButton naturalSortButton,
-            BooleanSupplier naturalSort) {
+            Consumer<Button> addToLeftToolbar) {
         this.menu = menu;
         this.widgets = widgets;
         this.addToLeftToolbar = addToLeftToolbar;
-        this.naturalSortButton = naturalSortButton;
-        this.naturalSort = naturalSort;
 
         // 「显示模式」的取值与 AE2 样板访问终端同名同义（Settings.TERMINAL_SHOW_PATTERN_PROVIDERS），但**不走
         // AE2 的服务端设置**：那项一旦注册进宿主配置管理器，AE2 的 MEStorageMenu 开屏时就会遍历到它、再去它自己
@@ -197,7 +187,7 @@ final class DiskToolbarWidgets {
     /** 显示模式按钮换档时用它：末位档位传刚翻到的那个值，不取服务端镜像。 */
     private void sendToServer(ShowPatternProviders shownProviders) {
         this.menu.sendViewStateToServer(this.hideEmptySlots, this.selectedSerial, this.searchScope,
-                this.naturalSort.getAsBoolean(), shownProviders, this.collapseVirtualPatterns);
+                shownProviders, this.collapseVirtualPatterns);
     }
 
     /**
@@ -232,17 +222,6 @@ final class DiskToolbarWidgets {
                 this.contentSearchScopeButton.setScope(this.searchScope);
             }
             updateContentSearchTooltip();
-        }
-        // 「附加排序」开关：服务端值变了就跟随（开屏恢复）；没变而本地与它不同，说明是玩家刚点的，回传。
-        if (this.lastServerNaturalSort != menu.viewNaturalSort()) {
-            this.lastServerNaturalSort = menu.viewNaturalSort();
-            if (this.naturalSortButton != null) {
-                this.naturalSortButton.setEnabled(this.lastServerNaturalSort);
-            }
-        } else if (this.naturalSortButton != null
-                && this.naturalSortButton.isEnabled() != this.lastServerNaturalSort) {
-            menu.sendViewStateToServer(this.hideEmptySlots, this.selectedSerial, this.searchScope,
-                    this.naturalSortButton.isEnabled(), menu.shownProviders(), this.collapseVirtualPatterns);
         }
     }
 
