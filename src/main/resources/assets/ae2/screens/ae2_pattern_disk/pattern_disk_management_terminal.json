@@ -138,7 +138,7 @@
  },
  "slots": {
   "TOOLBOX": {
-    "bottom": 83,
+    "bottom": 84,
     "right": 9,
     "grid": "BREAK_AFTER_3COLS"
   },
@@ -299,7 +299,7 @@
   "upgrades": {"left": -9999, "top": -9999},
   "toolbox": {
     "right": 10,
-    "bottom": 89,
+    "bottom": 90,
     "width": 59,
     "height": 66
   },

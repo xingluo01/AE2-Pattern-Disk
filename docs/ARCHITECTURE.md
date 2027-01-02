@@ -382,7 +382,7 @@
 | Jade | `integration/jade` | — | 显示机器状态 |
 | Polymorph | `integration/polymorph` | `client/integration/polymorph` | 多结果配方由玩家选 |
 | InsaneAE | `integration/insaneae` | — | 量子 CPU 的整批派发：适配器注册表 + `BulkCraftingHandler`（上游 issue #19 / 1.1.3） |
-| AE2 Lightning Tech / Thunderbolt Core | `integration/ae2lt`、`integration/ae2lt/batch`、`integration/ae2lt/matrix` | `client/integration/ae2lt` | 过载编码、封包与过载供应器；CPU 批量派发的 `BatchProviderResolver`（2.0.3 起）；天枢物质扭曲矩阵样板磁盘仓（高于 T3，升级样板仓时优先替换普通仓，可选混入） |
+| AE2 Lightning Tech / Thunderbolt Core | `integration/ae2lt`、`integration/ae2lt/batch`、`integration/ae2lt/matrix` | `client/integration/ae2lt` | 过载编码、封包与过载供应器；CPU 批量派发的 `BatchProviderResolver`（2.0.3 起）；天枢物质扭曲矩阵样板磁盘仓（结构上按 T3 样板仓接受，升级样板仓时只替换 T3 普通样板仓，可选混入） |
 | Twin-Star（AE2 Gravity Tech 内嵌的 `twinstar_api`） | `integration/twinstar` | — | 批处理装配室的整批派发：登记 `PushBatchers` 适配器，引擎一次交多份 |
 | JEI / EMI / IPN / JECH | — | `client/integration` | 配方导入、幽灵物品、整理、拼音搜索 |
 
@@ -412,7 +412,7 @@ NEO ECO 兼容另有**大型集成工作站智能样板磁盘总线**（`integra
 - `assets/ae2/screens/ae2_pattern_disk/`：终端布局 JSON（每台机器一份，当前 22 份，改布局先改这里）
 - `ae2guide` 与 `ae2guide/_zh_cn`：GuideME 指南，中英各一份——**两份要同步改**；页内**不放合成配方展示**（`<RecipeFor>` / `<RecipesFor>` / `<Recipe>` 一律不用），配方统一由 JEI/EMI 呈现——配方一改，手册里的配方就成了过时的说法，而它没人会去更新。依赖可选兼容模组的页面在 frontmatter 写 `required_mods`（如 `- ae2lt` / `- ae2ltpp` / `- ae2cs`，取反用 `!modid`），由 JarJar 内嵌的附属模组 Guide Mod Integration（`io.github.lounode:guide_mod_integration`，取自其 GitHub Release 资产）在页面落表前整页过滤；索引页里指向这些页面的条目用 `<OptionalSection modId="...">` 包住，避免页面被隐藏后链接报 “Page does not exist”。
 - `ae2_pattern_disk.mixins.json` + `src/client/java/.../mixin/KeySortersMixin.java`（**客户端源集**）：AE2 物品网格"按 mod"排序在组内比字符串，于是 16k 排在 1k 前；混入在比较器构造处插一脚。只在当前屏幕是本模组终端、"数值排序"开着、且档位是 mod 时生效；`require = 0` 加 `required: false`，AE2 改签名时它只是静默失效
-- `ae2_pattern_disk.ae2lt.mixins.json`（可选配置，`required: false`）：仅当 `ae2lt` 在场时由 `Ae2ltMixinPlugin` 放行，在 `MatrixControllerBlockEntity.upgradePatternStorage` 入口拦截：玩家拥有本模组的「天枢物质扭曲矩阵样板磁盘仓」物品时，优先把矩阵内普通样板仓（T3→T2→T1）原地替换为磁盘仓（原有普通样板优先由控制器 `insertToNetwork` 存入矩阵端口所连的 ME 网络，只有网络放不下才掉落，避免 `MatrixPatternStorageBlock` 同族替换时被上游 `onRemove` 跳过），剩余普通仓再按上游规则用升级材料升到 T2/T3；无磁盘仓物品时原样放行上游逻辑。
+- `ae2_pattern_disk.ae2lt.mixins.json`（可选配置，`required: false`）：仅当 `ae2lt` 在场时由 `Ae2ltMixinPlugin` 放行，在 `MatrixControllerBlockEntity.upgradePatternStorage` 入口拦截：玩家拥有本模组的「天枢物质扭曲矩阵样板磁盘仓」物品时，只把矩阵内普通 T3 样板仓原地替换为磁盘仓（原有普通样板优先由控制器 `insertToNetwork` 存入矩阵端口所连的 ME 网络，只有网络放不下才掉落，避免 `MatrixPatternStorageBlock` 同族替换时被上游 `onRemove` 跳过），T1/T2 仍按上游规则用升级材料升到 T2/T3（创造模式同样按上游规则升级）；无磁盘仓物品时原样放行上游逻辑。
 - `ae2_pattern_disk.neoecoae.mixins.json`（可选配置，`required: false`）：仅当 `neoecoae` 在场时由 `NeoECOMixinPlugin` 放行，两条混入分别扩展大型集成工作站结构校验以接受本模组样板磁盘总线，以及把工作站控制器的配方结果/中止通知转交本模组供应器（原逻辑写死只认原版接口方块实体）。
 - 同一份混入配置的 `mixins` 列表另有 4 个服务端混入（**主源集**）：`CraftingCpuLogicBatchMixin` 在 `executeCrafting` 的 HEAD 尝试把 CPU 库存里的整批原材料交给实现了 `BatchPatternReceiver` 的供应器（批处理装配室），每次整批交接计 1 次 CPU 操作；`ExecutingCraftingJobBatchMixin`、`TaskProgressAccessMixin`、`ElapsedTimeTrackerAccessMixin` 只暴露任务表、剩余份数与容器计时入口。回退由 `CpuBatchGuards` 统一处理：NEO ECO / 万象构序按所有权查询让路；Thunderbolt、InsaneAE、ae2lt 等会改 CPU 但没有所有权查询口的邻居在场时全局停用本注入；交接前失败回滚 CPU 库存，接收方接下后的记账异常只暂停任务、不回滚材料。混入优先级 500，失效方式同样是 `require = 0` 加 `required: false`。
 - `accesstransformer.cfg` / `mods_accessor.cfg`：访问 AE2 的非公开成员

@@ -97,7 +97,7 @@
   "block.ae2_pattern_disk.eco_fd_pattern_disk_bus": "ECO - FD 智能样板磁盘总线",
   "block.ae2_pattern_disk.large_integrated_working_station_pattern_disk_bus": "大型集成工作站智能样板磁盘总线",
   "block.ae2_pattern_disk.matter_warping_matrix_pattern_disk_storage": "天枢物质扭曲矩阵样板磁盘仓",
-  "message.ae2_pattern_disk.matrix_replaced_with_disk_storage": "已将 %s 个样板仓替换为天枢物质扭曲矩阵样板磁盘仓",
+  "message.ae2_pattern_disk.matrix_replaced_with_disk_storage": "已将 %s 个 T3 样板仓替换为天枢物质扭曲矩阵样板磁盘仓",
   "message.ae2_pattern_disk.upgrade.replaced": "已升级 %s 个方块",
   "message.ae2_pattern_disk.upgrade.none": "没有可升级的目标",
   "config.jade.plugin_ae2_pattern_disk.batch_assembler": "批处理装配室",

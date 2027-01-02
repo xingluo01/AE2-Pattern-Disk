@@ -43,8 +43,9 @@ public class PatternDiskWirelessManagementTermScreen extends PatternDiskManageme
         // init() 在窗口 resize（rebuildWidgets）时会被重复调用，而 addUpgradePanel 会往同一个
         // WidgetContainer 里注册名为 upgradeScrollbar 的滚动条——第二次注册直接抛
         // IllegalStateException: Duplicate id。所以面板只在首次开屏时建，之后只更新行数。
+        // 走 WTLib 的 addUpgradePanel：包含菜单里真实的奇点槽和全部升级槽，空占位槽会让奇点槽留在 (0,0)。
         if (this.upgradesPanel == null) {
-            this.upgradesPanel = createUpgradePanel();
+            this.upgradesPanel = addUpgradePanel(widgets, getMenu());
         }
         super.init();
         // 通用终端里只声明两行升级槽，其余槽位由 WTLib 升级面板正常折叠滚动。

@@ -6,10 +6,13 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
+import org.jetbrains.annotations.Nullable;
+
 import appeng.api.inventories.InternalInventory;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import appeng.menu.SlotSemantic;
 import appeng.menu.SlotSemantics;
+import appeng.menu.ToolboxMenu;
 import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
 import appeng.menu.implementations.PatternProviderMenu;
@@ -34,11 +37,25 @@ public class EcoLargePatternDiskBusMenu extends PatternProviderMenu {
             .buildUnregistered(ResourceLocation.fromNamespaceAndPath(AE2PatternDisk.MOD_ID,
                     EcoPatternDiskBusRegistrations.LARGE_BLOCK_ID));
 
-    @GuiSync(20)
+    // 高段编号避开原版与第三方：ExtendedAE Plus 往 PatternProviderMenu 里注入了 20/21/22，
+    // 用低号会和它的高级阻挡字段撞同步 id。
+    @GuiSync(22020)
     public ProviderBlockingMode providerBlockingMode = ProviderBlockingMode.DEFAULT;
+
+    private final ToolboxMenu toolboxMenu;
+    /** 复用第三方已建好的网络工具槽时由它自己 tick，避免同一个 NetworkToolMenuHost 被 tick 两次。 */
+    private final boolean ownsToolbox;
 
     public EcoLargePatternDiskBusMenu(int id, Inventory playerInventory, PatternProviderLogicHost host) {
         super(TYPE, id, playerInventory, host);
+        ToolboxMenu inheritedToolbox = findInheritedToolbox();
+        if (inheritedToolbox != null) {
+            this.toolboxMenu = inheritedToolbox;
+            this.ownsToolbox = false;
+        } else {
+            this.toolboxMenu = new ToolboxMenu(this);
+            this.ownsToolbox = true;
+        }
         if (host instanceof EcoLargeIntegratedWorkingStationPatternDiskBusBlockEntity bus) {
             InternalInventory disks = bus.getPatternSlotInventory();
             int count = Math.min(EcoPatternDiskBusAccess.DISK_SLOTS, disks.size());
@@ -59,10 +76,40 @@ public class EcoLargePatternDiskBusMenu extends PatternProviderMenu {
         return super.addSlot(slot, semantic);
     }
 
+    /**
+     * Applied Flux 会给所有 {@link PatternProviderMenu} 子类注入一个 {@code getToolbox()} 和现成的
+     * {@code ToolboxMenu}（并已在父构造器里加好 TOOLBOX 槽）。装了这个模组时直接复用它，不能再 new 一个，
+     * 否则会出现两套重叠的网络工具槽；没装时本模组自己建一份，保证网络工具支持不依赖第三方。
+     */
+    private @Nullable ToolboxMenu findInheritedToolbox() {
+        try {
+            var method = getClass().getSuperclass().getMethod("getToolbox");
+            if (method.getReturnType() == ToolboxMenu.class) {
+                Object value = method.invoke(this);
+                if (value instanceof ToolboxMenu menu) {
+                    return menu;
+                }
+            }
+        } catch (NoSuchMethodException ignored) {
+            // 未安装 Applied Flux：父类没有网络工具支持，走本类自建。
+        } catch (ReflectiveOperationException e) {
+            org.slf4j.LoggerFactory.getLogger(EcoLargePatternDiskBusMenu.class)
+                    .warn("Failed to read inherited toolbox menu", e);
+        }
+        return null;
+    }
+
+    public ToolboxMenu getToolbox() {
+        return toolboxMenu;
+    }
+
     @Override
     public void broadcastChanges() {
         if (isServerSide() && logic instanceof EcoLargeWorkstationDiskPatternProvider provider) {
             providerBlockingMode = provider.getBlockingMode();
+        }
+        if (ownsToolbox) {
+            toolboxMenu.tick();
         }
         super.broadcastChanges();
     }

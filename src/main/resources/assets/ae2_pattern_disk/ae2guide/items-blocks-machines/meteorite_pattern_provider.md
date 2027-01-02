@@ -2,7 +2,8 @@
 navigation:
   parent: index.md
   title: Meteorite Pattern Disk Provider
-  position: 1025
+  icon: meteorite_pattern_provider
+  position: 1070
 item_ids:
 - ae2_pattern_disk:meteorite_pattern_provider
 - ae2_pattern_disk:cable_meteorite_pattern_provider
@@ -23,7 +24,7 @@ A [pattern disk provider](pattern_disk_provider.md) that can also run its own pa
 what is on its disks, any pattern a molecular assembler could run is completed inside this device and its
 product is sent straight back to the ME network.
 
-Both forms exist only while **AE2 Crystal Science** is installed; without it neither is in the game.
+Both forms exist only while **AE2 Crystal Science** is installed.
 
 ## What it does with a pushed pattern
 

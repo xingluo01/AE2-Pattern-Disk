@@ -3,7 +3,7 @@ navigation:
   parent: index.md
   title: ME Pattern Transferer
   icon: pattern_transferer
-  position: 1030
+  position: 1031
 item_ids:
 - ae2_pattern_disk:pattern_transferer
 categories:

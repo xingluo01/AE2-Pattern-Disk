@@ -1,5 +1,6 @@
 package io.github.lounode.ae2pattern.client.gui;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -31,6 +32,7 @@ import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.style.StyleManager;
 import appeng.client.gui.widgets.ActionButton;
+import appeng.menu.SlotSemantics;
 
 import io.github.lounode.ae2pattern.common.menu.PatternTransfererMenu;
 import io.github.lounode.ae2pattern.common.pattern.TransferDirection;
@@ -110,6 +112,13 @@ public class PatternTransfererScreen extends UpgradeableScreen<PatternTransferer
 
     public PatternTransfererScreen(PatternTransfererMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title, StyleManager.loadStyleDoc("/screens/ae2_pattern_disk/pattern_transferer.json"));
+
+        // 升级槽改用本模组的滚动升级面板：4 个升级槽、同时显示 3 槽；AE2 原生 upgrades 面板在 JSON 里移出屏外。
+        var upgradesPanel = new PatternDiskUpgradesPanel(
+                new ArrayList<>(menu.getSlots(SlotSemantics.UPGRADE)),
+                menu::getUpgrades,
+                widgets);
+        widgets.add("scrollingUpgrades", upgradesPanel);
 
         // 方向按钮与 ME IO 端口同款：直接引用 AE2 的 states.png 图标与工具栏底板
         this.directionButton = new StatesToggleButton(Icon.ARROW_RIGHT.getBlitter(), Icon.ARROW_LEFT.getBlitter(),

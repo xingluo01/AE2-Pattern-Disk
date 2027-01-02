@@ -21,6 +21,7 @@ import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.widgets.ServerSettingToggleButton;
 import appeng.client.gui.widgets.SettingToggleButton;
 import appeng.client.gui.widgets.ToggleButton;
+import appeng.client.gui.widgets.ToolboxPanel;
 import appeng.core.localization.GuiText;
 import appeng.core.network.ServerboundPacket;
 import appeng.core.network.serverbound.ConfigButtonPacket;
@@ -61,6 +62,11 @@ public final class EcoLargePatternDiskBusScreen extends AEBaseScreen<EcoLargePat
     public EcoLargePatternDiskBusScreen(EcoLargePatternDiskBusMenu menu, Inventory playerInventory, Component title,
             ScreenStyle style) {
         super(menu, playerInventory, title, style);
+
+        // 网络工具面板：玩家物品栏里带着网络工具时才出现；槽位与面板位置由界面 JSON 的 toolbox 定义。
+        if (menu.getToolbox().isPresent()) {
+            this.widgets.add("toolbox", new ToolboxPanel(style, menu.getToolbox().getName()));
+        }
 
         this.blockingModeButton = new StatesIconButton(() -> switch (this.menu.getProviderBlockingMode()) {
             case DEFAULT -> Icon.BLOCKING_MODE_NO.getBlitter();

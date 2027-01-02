@@ -51,6 +51,7 @@ item_ids:
 | 切石 | Applied Energistics 2 | ![](/assets/pattern_disk_types/pattern_disk_stonecutting_1k.png) | ![](/assets/pattern_disk_types/pattern_disk_stonecutting_4k.png) | ![](/assets/pattern_disk_types/pattern_disk_stonecutting_16k.png) | ![](/assets/pattern_disk_types/pattern_disk_stonecutting_64k.png) | ![](/assets/pattern_disk_types/pattern_disk_stonecutting_256k.png) |
 | 高级处理 | AdvancedAE | ![](/assets/pattern_disk_types/pattern_disk_adv_processing_1k.png) | ![](/assets/pattern_disk_types/pattern_disk_adv_processing_4k.png) | ![](/assets/pattern_disk_types/pattern_disk_adv_processing_16k.png) | ![](/assets/pattern_disk_types/pattern_disk_adv_processing_64k.png) | ![](/assets/pattern_disk_types/pattern_disk_adv_processing_256k.png) |
 | 雕凿 | Rechiseled: Applied Energistics | ![](/assets/pattern_disk_types/pattern_disk_chiseling_1k.png) | ![](/assets/pattern_disk_types/pattern_disk_chiseling_4k.png) | ![](/assets/pattern_disk_types/pattern_disk_chiseling_16k.png) | ![](/assets/pattern_disk_types/pattern_disk_chiseling_64k.png) | ![](/assets/pattern_disk_types/pattern_disk_chiseling_256k.png) |
+| 谐振 | AE2 Crystal Science | ![](/assets/pattern_disk_types/pattern_disk_resonating_1k.png) | ![](/assets/pattern_disk_types/pattern_disk_resonating_4k.png) | ![](/assets/pattern_disk_types/pattern_disk_resonating_16k.png) | ![](/assets/pattern_disk_types/pattern_disk_resonating_64k.png) | ![](/assets/pattern_disk_types/pattern_disk_resonating_256k.png) |
 
 ## 标记
 

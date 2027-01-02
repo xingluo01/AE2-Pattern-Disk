@@ -27,7 +27,6 @@ import guideme.PageAnchor;
 
 import appeng.api.behaviors.ContainerItemStrategies;
 import appeng.api.behaviors.EmptyingAction;
-import appeng.api.inventories.InternalInventory;
 import appeng.api.stacks.GenericStack;
 import appeng.client.gui.WidgetContainer;
 import appeng.client.gui.me.common.StackSizeRenderer;
@@ -41,10 +40,8 @@ import appeng.core.localization.ButtonToolTips;
 import appeng.core.network.serverbound.InventoryActionPacket;
 import appeng.helpers.InventoryAction;
 import appeng.menu.SlotSemantics;
-import appeng.menu.slot.AppEngSlot;
 import appeng.parts.encoding.EncodingMode;
 
-import de.mari_023.ae2wtlib.api.gui.ScrollingUpgradesPanel;
 import de.mari_023.ae2wtlib.api.terminal.IUniversalTerminalCapable;
 
 import io.github.lounode.ae2pattern.AEPatternRegistries;
@@ -124,9 +121,9 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
     /** 磁盘列表控件组：条目、过滤、写盘顺位与点击交互的状态都收在它里面。 */
     private final EncodingDiskListWidgets diskWidgets;
 
-    /** 面板终端复用的 WTLib 滚动升级槽面板；无线子屏走自己的 addUpgradePanel。 */
+    /** 面板终端复用的本模组滚动升级槽面板；无线子屏走自己的 addUpgradePanel。 */
     @Nullable
-    private ScrollingUpgradesPanel upgradesPanel;
+    private PatternDiskUpgradesPanel upgradesPanel;
 
     public PatternDiskEncodingTermScreen(PatternDiskEncodingTermMenu menu, Inventory playerInventory, Component title,
             ScreenStyle style) {
@@ -296,28 +293,27 @@ public class PatternDiskEncodingTermScreen extends AbstractPatternDiskTermScreen
     }
 
     /**
-     * 给两个面板终端和两个无线终端共用：WTLib 升级面板把列表首槽当作奇点槽；这些终端没有奇点槽，
-     * 放一个空占位槽承接折叠判定，后续 4 个真实升级槽按两行滚动。
+     * 面板版两个样板磁盘终端共用的滚动升级槽：本模组自绘面板，只引用 AE2WTLib 的滚动升级槽纹理资源。
+     * 面板终端只收 4 个真实升级槽，不声明奇点槽，同时显示 2 槽。
      */
-    protected ScrollingUpgradesPanel createUpgradePanel() {
+    protected PatternDiskUpgradesPanel createPatternDiskUpgradePanel() {
         var host = getMenu().getTerminalHost();
         var slots = new ArrayList<Slot>(getMenu().getSlots(SlotSemantics.UPGRADE));
-        slots.add(0, new AppEngSlot(InternalInventory.empty(), 0));
-        var panel = new ScrollingUpgradesPanel(slots, host, widgets, host::getUpgrades);
+        var panel = new PatternDiskUpgradesPanel(slots, host::getUpgrades, widgets);
         widgets.add("scrollingUpgrades", panel);
         return panel;
     }
 
     @Override
     public void init() {
-        // 面板终端复用 WTLib 的滚动升级槽；无线子屏已实现 IUniversalTerminalCapable 并自行挂升级面板，
+        // 面板终端使用本模组的滚动升级槽；无线子屏已实现 IUniversalTerminalCapable 并自行挂升级面板，
         // 这里跳过以免重复注册同名滚动条。首次建好后 resize 只更新行数。
         if (!(this instanceof IUniversalTerminalCapable) && this.upgradesPanel == null) {
-            this.upgradesPanel = createUpgradePanel();
+            this.upgradesPanel = createPatternDiskUpgradePanel();
         }
         super.init();
         if (this.upgradesPanel != null) {
-            this.upgradesPanel.setMaxRows(2);
+            this.upgradesPanel.setMaxRows(PatternDiskUpgradesPanel.TERMINAL_VISIBLE_ROWS);
         }
         // 磁盘搜索栏不抢开局焦点：它是磁盘列表的局部筛子，先看列表再决定要不要搜。
         // （AE2 自己的容器搜索框拿不拿焦点仍由父类决定，本屏不干预。）

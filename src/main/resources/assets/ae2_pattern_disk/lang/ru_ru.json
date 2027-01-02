@@ -92,7 +92,7 @@
   "block.ae2_pattern_disk.eco_fd_pattern_disk_bus": "ECO - FD умная шина дисков шаблонов",
   "block.ae2_pattern_disk.large_integrated_working_station_pattern_disk_bus": "Умная шина дисков шаблонов большой интегрированной рабочей станции",
   "block.ae2_pattern_disk.matter_warping_matrix_pattern_disk_storage": "Хранилище дисков шаблонов матрицы искажения материи Тяньшу",
-  "message.ae2_pattern_disk.matrix_replaced_with_disk_storage": "Заменено хранилищ шаблонов: %s на хранилище дисков шаблонов матрицы искажения материи Тяньшу",
+  "message.ae2_pattern_disk.matrix_replaced_with_disk_storage": "Заменено хранилищ шаблонов T3: %s на хранилище дисков шаблонов матрицы искажения материи Тяньшу",
   "message.ae2_pattern_disk.upgrade.replaced": "Улучшено блоков: %s",
   "message.ae2_pattern_disk.upgrade.none": "Нечего улучшать",
   "config.jade.plugin_ae2_pattern_disk.batch_assembler": "Пакетный сборщик",

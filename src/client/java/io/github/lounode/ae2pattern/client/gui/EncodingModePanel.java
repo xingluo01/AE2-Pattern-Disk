@@ -47,6 +47,8 @@ final class EncodingModePanel implements ICompositeWidget {
     private static final int TOOLBOX_OVERLAP = -1;
     /** 上传按钮列与模式子界面上边缘间隔 -1px：列底边压住面板上边界 1px。 */
     private static final int UPLOAD_OVERLAP = -1;
+    /** 两个上传按钮相对上述位置再整体上移的像素数（ECO 与跟随其下沿的 EAE+ 一并上移）。 */
+    private static final int UPLOAD_RAISE_PX = 4;
     /** 与 AE2 网络工具附加面板的样式控件同名；两终端样式由 ../common/terminal_toolbox.json 继承。 */
     private static final String TOOLBOX_WIDGET = "toolbox";
 
@@ -172,7 +174,7 @@ final class EncodingModePanel implements ICompositeWidget {
      */
     int uploadBottomOffset(int columnHeight) {
         updateGeometry();
-        int columnTop = this.panelY - UPLOAD_OVERLAP - columnHeight;
+        int columnTop = this.panelY - UPLOAD_OVERLAP - columnHeight - UPLOAD_RAISE_PX;
         return this.guiHeight - columnTop;
     }
 

@@ -1,7 +1,8 @@
 {
   "$schema": "../schema.json",
   "includes": [
-    "../common/common.json"
+    "../common/common.json",
+    "../common/toolbox.json"
   ],
   "background": {
     "texture": "ae2_pattern_disk:textures/guis/pattern_disk_bus.png",

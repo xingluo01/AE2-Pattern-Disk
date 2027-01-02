@@ -32,7 +32,7 @@ Click a button to add that mark to the selection, click it again to take it back
 - **Display mode** switches between all marks and only the ones currently selected.
 - **Clear selected marks** asks twice: the first click turns the button red, the second drops the whole selection. Clicking anywhere else cancels.
 
-With nothing selected the provider offers no patterns at all. That is deliberate - an empty mirror would otherwise duplicate every pattern on the network.
+With nothing selected the provider offers no patterns at all.
 
 ## What it does not mirror
 
@@ -48,7 +48,7 @@ The toolbar keeps the three provider-specific buttons:
 - **Dispatch boost** - standard dispatch or smart boost, with an optional cap.
 - **Product extraction** - off, normal, or fast.
 
-All three are recorded on the memory card together with the selected marks, so copying a configured provider and pasting it elsewhere restores the whole setup. Pasting onto a machine that has no notion of one of them skips that entry quietly.
+All three are recorded on the memory card together with the selected marks, so copying a configured provider and pasting it elsewhere restores the whole setup. Entries a target machine does not support are skipped.
 
 ## Panel form
 

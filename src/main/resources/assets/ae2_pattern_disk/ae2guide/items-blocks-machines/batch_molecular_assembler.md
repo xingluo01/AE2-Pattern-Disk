@@ -3,7 +3,7 @@ navigation:
   parent: index.md
   title: Batch Assembler
   icon: batch_molecular_assembler
-  position: 1050
+  position: 1041
 item_ids:
 - ae2_pattern_disk:batch_molecular_assembler
 categories:

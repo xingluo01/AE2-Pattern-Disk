@@ -49,9 +49,10 @@ public class PatternDiskWirelessEncodingTermScreen extends PatternDiskEncodingTe
     @Override
     public void init() {
         // 与父屏同一处理：upgradesPanel 只在首次开屏时建，否则 resize 触发的第二次 init 会重复注册
-        // 同名滚动条（upgradeScrollbar）而抛 Duplicate id。
+        // 同名滚动条（upgradeScrollbar）而抛 Duplicate id。走 WTLib 的 addUpgradePanel：
+        // 它会把菜单里真实的奇点槽排在升级槽前面并一并定位，不能用空占位槽替代。
         if (this.upgradesPanel == null) {
-            this.upgradesPanel = createUpgradePanel();
+            this.upgradesPanel = addUpgradePanel(widgets, getMenu());
         }
         super.init();
         // 行数按屏幕实际能放下多少收：不写这一句就恒为默认的 2 行，高屏会白白空着。

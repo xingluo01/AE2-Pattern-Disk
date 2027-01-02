@@ -6,7 +6,7 @@ import com.moakiee.ae2lt.block.MatrixPatternStorageBlock;
 import com.moakiee.ae2lt.logic.craft.MatrixMultiblockComponent;
 
 /**
- * 天枢物质扭曲矩阵样板磁盘仓：比 T3 样板仓更高一级的样板仓部件。
+ * 天枢物质扭曲矩阵样板磁盘仓：结构上按 T3 样板仓接受的磁盘仓部件。
  *
  * <p>结构上继承上游 {@link MatrixPatternStorageBlock} 并声明为 {@code PATTERN_STORAGE_T3} 组件，
  * 因此矩阵扫描、成型与校验都把它当作合法的样板仓；实际只提供 9 个样板磁盘槽，由本模组的

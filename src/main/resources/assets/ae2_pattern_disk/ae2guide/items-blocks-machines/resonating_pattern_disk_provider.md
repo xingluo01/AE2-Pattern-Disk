@@ -3,7 +3,7 @@ navigation:
   parent: index.md
   title: Resonating Pattern Disk Provider
   icon: resonating_pattern_disk_provider
-  position: 1060
+  position: 1075
 item_ids:
 - ae2_pattern_disk:resonating_pattern_disk_provider
 - ae2_pattern_disk:cable_resonating_pattern_disk_provider

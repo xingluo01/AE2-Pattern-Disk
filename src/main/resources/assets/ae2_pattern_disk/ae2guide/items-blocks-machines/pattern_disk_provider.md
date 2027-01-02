@@ -3,7 +3,7 @@ navigation:
   parent: index.md
   title: ME Pattern Disk Provider
   icon: pattern_disk_provider
-  position: 1020
+  position: 1022
 item_ids:
 - ae2_pattern_disk:pattern_disk_provider
 - ae2_pattern_disk:cable_pattern_disk_provider
